@@ -45,6 +45,30 @@ namespace {
 
 // ---------- helpers ----------
 
+// Convert an ISO UTC scoreboard timestamp to the device's configured local timezone.
+// Gregorian civil-date conversion avoids timegm(), which is not consistently exposed by newlib.
+int64_t DaysFromCivil(int year, unsigned month, unsigned day) {
+    year -= month <= 2;
+    const int era = (year >= 0 ? year : year - 399) / 400;
+    const unsigned yoe = static_cast<unsigned>(year - era * 400);
+    const unsigned doy = (153 * (month + (month > 2 ? -3 : 9)) + 2) / 5 + day - 1;
+    const unsigned doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    return static_cast<int64_t>(era) * 146097 + static_cast<int64_t>(doe) - 719468;
+}
+
+bool UtcToLocal(int year, int month, int day, int hour, int minute, char* out, size_t out_size) {
+    const int64_t epoch = DaysFromCivil(year, static_cast<unsigned>(month),
+                                       static_cast<unsigned>(day)) * 86400LL +
+                          hour * 3600LL + minute * 60LL;
+    const time_t timestamp = static_cast<time_t>(epoch);
+    struct tm local{};
+    if (localtime_r(&timestamp, &local) == nullptr)
+        return false;
+    snprintf(out, out_size, "%02d/%02d %02d:%02d",
+             local.tm_mday, local.tm_mon + 1, local.tm_hour, local.tm_min);
+    return true;
+}
+
 std::expected<std::string, std::string> HttpGet(const std::string& url) {
     std::string error;
     for (int attempt = 0; attempt < 2; ++attempt) {
@@ -786,7 +810,7 @@ void RegisterTools() {
                 url, sizeof(url),
                 // Plain HTTP on purpose: public data, and TLS to these far-away servers cost 2-5 s.
                 "http://api.open-meteo.com/v1/forecast?latitude=%.4f&longitude=%.4f"
-                "&timezone=Asia%%2FHo_Chi_Minh&forecast_days=3"
+                "&timezone=auto&forecast_days=3"
                 "&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code"
                 "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_"
                 "probability_max",
@@ -938,7 +962,7 @@ void RegisterTools() {
 
     mcp.AddTool(
         "sports.football",
-        "Lịch thi đấu và tỷ số bóng đá gần đây (giờ Việt Nam). league: premier_league (mặc định), "
+        "Lịch thi đấu và tỷ số bóng đá gần đây (theo múi giờ địa phương của thiết bị). league: premier_league (mặc định), "
         "champions_league, la_liga, serie_a, bundesliga, ligue_1. Dùng khi người "
         "dùng "
         "hỏi \"tối nay có trận gì\", \"tỷ số MU\", \"Ngoại hạng Anh\" (hay bị nghe thành \"ngoại "
@@ -975,7 +999,12 @@ void RegisterTools() {
             std::string out =
                 known ? std::string()
                       : "Không có giải " + want + ", đây là lịch " + league->name + ". ";
+#if defined(CONFIG_BOARD_TYPE_WAVESHARE_ESP32_S3_TOUCH_LCD_3_49_V2)
+            out += std::string(league->name) +
+                   (LoadConfig().language == "ro" ? " (ora locală):\n" : " (local time):\n");
+#else
             out += std::string(league->name) + " (giờ Việt Nam):\n";
+#endif
             int n = 0;
             cJSON* ev = nullptr;
             cJSON_ArrayForEach (ev, cJSON_GetObjectItem(root, "events")) {
@@ -997,24 +1026,12 @@ void RegisterTools() {
                     (is_home ? home : away) = cJSON_IsString(name) ? name->valuestring : "?";
                     (is_home ? hs : as) = cJSON_IsString(score) ? score->valuestring : "";
                 }
-                // "2026-11-21T12:30Z" (UTC) -> local "dd/mm hh:mm" (UTC+7); timegm-free math.
+                // ESPN dates are UTC ("2026-11-21T12:30Z"); apply EET/EEST via localtime_r().
                 char when[32] = "";
                 int y, mo, d, h, mi;
                 if (cJSON_IsString(date) &&
                     sscanf(date->valuestring, "%d-%d-%dT%d:%d", &y, &mo, &d, &h, &mi) == 5) {
-                    static const int kDays[] = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
-                    h += 7;
-                    if (h >= 24) {
-                        h -= 24;
-                        int dim = kDays[mo - 1] +
-                                  (mo == 2 && y % 4 == 0 && (y % 100 != 0 || y % 400 == 0));
-                        if (++d > dim) {
-                            d = 1;
-                            if (++mo > 12)
-                                mo = 1;
-                        }
-                    }
-                    snprintf(when, sizeof(when), "%02d/%02d %02d:%02d", d, mo, h, mi);
+                    UtcToLocal(y, mo, d, h, mi, when, sizeof(when));
                 }
                 std::string st = cJSON_IsString(state) ? state->valuestring : "";
                 if (st == "pre")
@@ -1185,7 +1202,7 @@ void RegisterTools() {
             snprintf(
                 url, sizeof(url),
                 "https://air-quality-api.open-meteo.com/v1/air-quality?latitude=%.4f&longitude=%.4f"
-                "&current=us_aqi,pm2_5,pm10&timezone=Asia%%2FHo_Chi_Minh",
+                "&current=us_aqi,pm2_5,pm10&timezone=auto",
                 lat, lon);
             auto body = HttpGet(url);
             if (!body)
@@ -1471,7 +1488,7 @@ void RegisterTools() {
 
     mcp.AddTool(
         "alarm.set",
-        "Đặt báo thức hoặc lời nhắc vào giờ cụ thể trong ngày (giờ Việt Nam, 24 giờ). Nếu giờ đó "
+        "Đặt báo thức hoặc lời nhắc vào giờ địa phương của thiết bị (định dạng 24 giờ). Nếu giờ đó "
         "hôm nay đã qua thì báo vào ngày mai. daily=true để lặp lại mỗi ngày.",
         PropertyList({Property("hour", kPropertyTypeInteger, 0, 23),
                       Property("minute", kPropertyTypeInteger, 0, 59),

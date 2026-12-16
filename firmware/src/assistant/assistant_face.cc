@@ -1035,12 +1035,16 @@ void FaceShow(lv_obj_t* parent, const lv_font_t* font, const char* emotion) {
         g_character = character.id;
         g_shape = character.look.shape;
         LoadPalette(character.look, character.id);
-        g_size = LV_MIN(lv_display_get_horizontal_resolution(nullptr),
-                        lv_display_get_vertical_resolution(nullptr)) *
-                 44 / 100;
+        const int screen_w = lv_display_get_horizontal_resolution(nullptr);
+        const int screen_h = lv_display_get_vertical_resolution(nullptr);
+        const bool portrait = screen_h > screen_w * 2;
+        g_size = portrait ? screen_w * 80 / 100
+                          : LV_MIN(screen_w, screen_h) * 44 / 100;
         g_root = Plain(parent);
         lv_obj_set_size(g_root, g_size, g_size);
-        lv_obj_align(parent, LV_ALIGN_CENTER, 0, -g_size / 9);  // leave room for subtitles below
+        // Keep the face in the upper third on the narrow Waveshare panel; subtitles fit below.
+        lv_obj_align(parent, LV_ALIGN_CENTER, 0,
+                     portrait ? -screen_h / 6 : -g_size / 9);
         g_body = Layer(g_root);
         g_rig = BuildBody(g_body);
         if (!g_calm)

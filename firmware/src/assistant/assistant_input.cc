@@ -7,6 +7,7 @@
 //   menu   : drag up/down = the list follows the finger, tap = open, hold = back
 #include <esp_log.h>
 #include <esp_timer.h>
+#include <lvgl.h>
 
 #include <atomic>
 #include <cstdlib>
@@ -177,13 +178,20 @@ void Giggle() {
 
 void OnTouch(TouchEvent event, int x, int y) {
     constexpr int64_t kHoldUs = 700 * 1000, kDoubleTapUs = 380 * 1000;
-    // Holding the Watcher in a hand rests fingers on the rim of the glass: on device logs every
-    // such contact sat 165-200 px from the centre of the 412x412 screen, while deliberate taps
-    // land on the face. Still touches and holds that start on the rim are ignored; swipes from
-    // the rim still count.
-    constexpr int kCenter = 206, kRimRadius = 165;
-    constexpr int kSwipe = 60, kSlop = 25;
-    constexpr int kEdgeSwipe = 90, kEdgeZone = 110;
+    // Gesture thresholds scale to the active panel. The Watcher keeps its circular rim
+    // filter; the Waveshare 172x640 panel is rectangular and accepts edge touches.
+    const int screen_w = LV_HOR_RES;
+    const int screen_h = LV_VER_RES;
+    const int short_edge = screen_w < screen_h ? screen_w : screen_h;
+    const bool round_screen = (screen_h - screen_w < 20) && (screen_w - screen_h < 20);
+    const int kCenterX = screen_w / 2, kCenterY = screen_h / 2;
+    const int kRimRadius = short_edge * 40 / 100;
+    const int kSlop = short_edge * 6 / 100 > 16 ? short_edge * 6 / 100 : 16;
+    const int kSwipe = short_edge * 15 / 100 > 25 ? short_edge * 15 / 100 : 25;
+    const int kEdgeSwipe = screen_h * 14 / 100 > 60 ? screen_h * 14 / 100 : 60;
+    const int kEdgeZone = screen_h * 26 / 100 > 80 ? screen_h * 26 / 100 : 80;
+    const int menu_upper = round_screen ? 150 : screen_h / 2 - 42;
+    const int menu_lower = round_screen ? 262 : screen_h / 2 + 42;
     auto& app = Application::GetInstance();
     const int64_t now = esp_timer_get_time();
     Gesture& t = g_touch;
@@ -199,8 +207,9 @@ void OnTouch(TouchEvent event, int x, int y) {
         t.y0 = t.y = y;
         t.held = false;
         t.dragging = false;
-        t.edge =
-            (x - kCenter) * (x - kCenter) + (y - kCenter) * (y - kCenter) > kRimRadius * kRimRadius;
+        t.edge = round_screen &&
+                 (x - kCenterX) * (x - kCenterX) + (y - kCenterY) * (y - kCenterY) >
+                     kRimRadius * kRimRadius;
         if (!t.edge)
             NoteActivity();
         return;
@@ -248,9 +257,9 @@ void OnTouch(TouchEvent event, int x, int y) {
             MenuRotate(dy < 0);
         else if (sideways)
             MenuRotate(dx < 0);
-        else if (still && y < 150)
+        else if (still && y < menu_upper)
             MenuRotate(false);  // tap the faded item above: select it
-        else if (still && y > 262)
+        else if (still && y > menu_lower)
             MenuRotate(true);  // ... or the one below
         else if (still)
             MenuClick();  // tap the highlighted pill: open
@@ -262,7 +271,7 @@ void OnTouch(TouchEvent event, int x, int y) {
             if (abs(dy) >= kEdgeSwipe && abs(dy) > abs(dx) * 2) {
                 if (dy > 0 && t.y0 < kEdgeZone)
                     MenuOpenQuick();
-                else if (dy < 0 && t.y0 > 412 - kEdgeZone)
+                else if (dy < 0 && t.y0 > screen_h - kEdgeZone)
                     MenuOpenApps();
                 break;
             }

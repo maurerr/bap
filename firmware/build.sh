@@ -7,12 +7,61 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 SRC="$HERE/../vendor/xiaozhi-esp32"
 MODE="${MODE:-gemini}"
 WAKE_WORD="${WAKE_WORD:-wn9_hilili_tts}"
-LANG_CODE="${LANG_CODE:-vi-VN}"
-BOARD_DIR="$SRC/main/boards/sensecap-watcher"
+BOARD="${BOARD:-sensecap-watcher}"
+case "$BOARD" in
+  sensecap-watcher)
+    BOARD_FAMILY="watcher"
+    BOARD_NAME="sensecap-watcher"
+    BUILD_BOARD_PATH="sensecap-watcher"
+    BOARD_DIR="$SRC/main/boards/sensecap-watcher"
+    CONFIG_SOURCE="$HERE/config.home.json"
+    LANG_DEFAULT="vi-VN"
+    ASSETS_MAX_SIZE="${ASSETS_MAX_SIZE:-0x1000000}"
+    ;;
+  waveshare|waveshare-3.49-v2|esp32-s3-touch-lcd-3.49-v2)
+    BOARD="waveshare-3.49-v2"
+    BOARD_FAMILY="waveshare"
+    BOARD_NAME="esp32-s3-touch-lcd-3.49-v2"
+    BUILD_BOARD_PATH="waveshare/$BOARD_NAME"
+    BOARD_DIR="$SRC/main/boards/$BUILD_BOARD_PATH"
+    CONFIG_SOURCE="$BOARD_DIR/config.json"
+    LANG_DEFAULT="ro-RO"
+    ASSETS_MAX_SIZE="${ASSETS_MAX_SIZE:-0x800000}"
+    [[ "$MODE" == "gemini" ]] || { echo "error: Waveshare currently requires MODE=gemini" >&2; exit 2; }
+    ;;
+  *)
+    echo "error: unsupported BOARD=$BOARD" >&2
+    exit 2
+    ;;
+esac
+LANG_CODE="${LANG_CODE:-$LANG_DEFAULT}"
+
+# Prepare the exact pinned XiaoZhi tree, then apply the generic Bap patch (+ Waveshare overlay).
+# Track a hash of the applied patch scripts so re-running build.sh is always idempotent
+# (even when the Waveshare overlay touches files also patched by xiaozhi-esp32.patch) and
+# preserves mtimes for fast incremental rebuilds when the patches have not changed.
+PATCH_STAMP="$SRC/.git/bap-patch-stamp"
+WANT_STAMP="$(sha256sum "$HERE/patches/xiaozhi-esp32.patch" "$HERE/scripts/apply_waveshare_patch.py" | sha256sum | awk '{print $1}'):$BOARD_FAMILY"
+if [[ ! -d "$SRC/.git" || ! -f "$PATCH_STAMP" || "$(cat "$PATCH_STAMP")" != "$WANT_STAMP" ]]; then
+  if [[ -d "$SRC/.git" ]]; then
+    git -C "$SRC" checkout -- .
+  fi
+  "$HERE/scripts/apply_patch.sh"
+  if [[ "$BOARD_FAMILY" == "waveshare" ]]; then
+    python3 "$HERE/scripts/apply_waveshare_patch.py" "$SRC"
+  fi
+  printf '%s\n' "$WANT_STAMP" > "$PATCH_STAMP"
+fi
+if [[ "$BOARD_FAMILY" == "waveshare" ]]; then
+  bash "$HERE/scripts/generate_ro_fonts.sh"
+fi
 
 # Our sources live in firmware/src and are copied into the upstream tree for the build.
 rm -rf "$SRC/main/assistant"; mkdir -p "$SRC/main/assistant"
 cp "$HERE"/src/assistant/* "$SRC/main/assistant/"
+if [[ "$BOARD_FAMILY" == "waveshare" ]]; then
+  cp "$HERE/build/ro-fonts/font_chat_24.c" "$SRC/main/assistant/font_chat_24.c"
+fi
 cp "$HERE"/src/protocols/* "$SRC/main/protocols/"
 embed() {  # embed <file> <symbol> <output header>
   { echo '#pragma once'; echo "// Generated from firmware/$1 by build.sh"
@@ -27,20 +76,41 @@ PAID_KEY_FILE="$HERE/../secrets/GEMINI_API_KEY_PAID"
 } > "$SRC/main/assistant/paid_key.h"
 chmod 600 "$SRC/main/assistant/paid_key.h"
 
-python3 - "$HERE/config.home.json" "$BOARD_DIR/config.home.json" "$MODE" <<'PY'
+mkdir -p "$SRC/build"
+printf '%s\n' "$BOARD_FAMILY" > "$SRC/build/.bap-board-family"
+
+python3 - "$CONFIG_SOURCE" "$BOARD_DIR/config.home.json" "$MODE" "$BOARD_FAMILY" "$HERE" <<'PY'
 import json, os, sys
-src, dst, mode = sys.argv[1:4]
-cfg = json.load(open(src))
-app = cfg["builds"][0]["sdkconfig_append"]
+src, dst, mode, board, firmware = sys.argv[1:6]
+cfg = json.load(open(src, encoding="utf-8"))
+app = list(cfg["builds"][0]["sdkconfig_append"])
+if board == "waveshare":
+    # The upstream V2 board config owns flash size and partition layout; match DIO mode explicitly.
+    app = [l for l in app if not l.startswith("CONFIG_USE_DEVICE_AEC=")
+           and not l.startswith("CONFIG_ESPTOOLPY_FLASHMODE_")]
+    app += ["CONFIG_ESPTOOLPY_FLASHMODE_DIO=y", "CONFIG_USE_DEVICE_AEC=n",
+            "CONFIG_USE_MULTILINE_CHAT_MESSAGE=y", 'CONFIG_BAP_DEFAULT_LANGUAGE="ro"']
 if mode == "gemini":
-    key = open(os.path.join(os.path.dirname(src), "..", "secrets", "GEMINI_API_KEY")).read().strip()
+    key = os.environ.get("GEMINI_API_KEY", "").strip()
+    key_file = os.path.join(firmware, "..", "secrets", "GEMINI_API_KEY")
+    if not key and os.path.isfile(key_file):
+        key = open(key_file, encoding="utf-8").read().strip()
+    if not key:
+        raise SystemExit("error: set GEMINI_API_KEY or create secrets/GEMINI_API_KEY")
     app = [l for l in app if not l.startswith("CONFIG_OTA_URL")]
     app += ["CONFIG_USE_GEMINI_LIVE=y", f'CONFIG_GEMINI_API_KEY="{key}"',
             f'CONFIG_GEMINI_MODEL="{os.environ.get("GEMINI_MODEL", "gemini-3.8-live")}"',
             f'CONFIG_GEMINI_VOICE="{os.environ.get("GEMINI_VOICE", "Leda")}"',
             "CONFIG_SEND_WAKE_WORD_DATA=n"]
-    extra = os.path.join(os.path.dirname(src), "sdkconfig.gemini")
-    app += [l.strip() for l in open(extra) if l.strip() and not l.lstrip().startswith("#")]
+    extra = os.path.join(firmware, "sdkconfig.gemini")
+    extra_lines = [l.strip() for l in open(extra, encoding="utf-8")
+                   if l.strip() and not l.lstrip().startswith("#")]
+    if board == "waveshare":
+        # The Watcher signed-OTA scheme must not be copied to the unvalidated V2 layout.
+        extra_lines = [l for l in extra_lines
+                       if not l.startswith("CONFIG_SECURE_SIGNED_")
+                       and not l.startswith("CONFIG_SECURE_BOOT_")]
+    app += extra_lines
 else:
     ip = os.environ["SERVER_IP"]  # LAN address of your self-hosted xiaozhi server
     app = [l.replace("__OTA_URL__", f"http://{ip}:8003/xiaozhi/ota/") for l in app]
@@ -49,16 +119,20 @@ json.dump(cfg, open(dst, "w"), indent=2)
 os.chmod(dst, 0o600)
 PY
 
+# build.py prints sdkconfig_append values; redact the compiled API key before anything reaches logs.
 docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -v "$SRC":/project -w /project \
   espressif/idf:release-v6.1 \
-  bash -c "git config --global --add safe.directory '*'; python scripts/build.py sensecap-watcher -c config.home.json --language ${LANG_CODE} --wake-word ${WAKE_WORD} ${EXTRA_ARGS:-}"
-echo "Built MODE=${MODE}"
+  bash -c "git config --global --add safe.directory '*'; python scripts/build.py '$BUILD_BOARD_PATH' -c config.home.json --language '$LANG_CODE' --wake-word '$WAKE_WORD' ${EXTRA_ARGS:-}" \
+  2>&1 | sed -u -E 's/(CONFIG_GEMINI_API_KEY=).*/\1"<redacted>"/'
+mkdir -p "$SRC/build"
+printf '%s\n' "$BOARD_FAMILY" > "$SRC/build/.bap-board-family"
+echo "Built MODE=$MODE BOARD=$BOARD_NAME LANGUAGE=$LANG_CODE"
 
 # Sign the app for verified OTA updates (see firmware/sdkconfig.gemini). Signing happens on the
 # host, so the private key is never mounted into the container.
 BIN="$SRC/build/xiaozhi.bin"
 SIGN_KEY="$HERE/../secrets/ota_signing_key.pem"
-if [[ "$MODE" == "gemini" && -f "$BIN" ]]; then
+if [[ "$BOARD_FAMILY" == "watcher" && "$MODE" == "gemini" && -f "$BIN" ]]; then
   if [[ -f "$SIGN_KEY" ]]; then
     if uv run -q --with esptool espsecure verify-signature --version 2 --keyfile "$SIGN_KEY" "$BIN" >/dev/null 2>&1; then
       echo "bap.bin is already signed"
@@ -76,5 +150,9 @@ fi
 
 # The build system names the image after the upstream project; everything else uses bap.bin.
 if [[ -f "$BIN" ]]; then
-  cp "$BIN" "$SRC/build/bap.bin"
+  if [[ "$BOARD_FAMILY" == "waveshare" ]]; then
+    cp "$BIN" "$SRC/build/bap-waveshare-3.49-v2.bin"
+  else
+    cp "$BIN" "$SRC/build/bap.bin"
+  fi
 fi

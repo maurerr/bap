@@ -6,6 +6,7 @@
 // slider), the title sits at the top, the selected item is in a pill in the middle with its
 // neighbours faded above and below, and a short hint sits at the bottom.
 #include "assistant_menu.h"
+#include "sdkconfig.h"
 
 #include <esp_app_desc.h>
 #include <esp_event.h>
@@ -95,13 +96,18 @@ lv_obj_t* g_counter = nullptr;
 lv_obj_t* g_hint = nullptr;
 lv_obj_t* g_info = nullptr;
 
-// Layout, sized for the round screen: every text stays inside the circle and the rim arc.
-constexpr int kPillW = 304;
-constexpr int kPillH = 84;
-constexpr int kPillText = kPillW - 36;
-constexpr int kStep = kPillH / 2 + 26;  // distance between two list rows
-constexpr int kTitleW = 236;
-constexpr int kHintW = 236;
+// Preserve the round Watcher geometry; use a compact pill and full-width labels on 172 px panels.
+#if defined(CONFIG_BOARD_TYPE_WAVESHARE_ESP32_S3_TOUCH_LCD_3_49_V2)
+constexpr bool kNarrowPanel = true;
+#else
+constexpr bool kNarrowPanel = false;
+#endif
+constexpr int kPillW = kNarrowPanel ? 162 : 304;
+constexpr int kPillH = kNarrowPanel ? 74 : 84;
+constexpr int kPillText = kPillW - (kNarrowPanel ? 14 : 36);
+constexpr int kStep = kNarrowPanel ? kPillH + 16 : kPillH / 2 + 26;
+constexpr int kTitleW = kNarrowPanel ? 160 : 236;
+constexpr int kHintW = kNarrowPanel ? 160 : 236;
 constexpr uint32_t kMenuRefreshMs = 20;  // 50 fps while the menu is open
 
 enum class Motion { kNone, kNext, kPrev, kIn, kOut, kDrag };
@@ -144,6 +150,8 @@ void Animate(lv_obj_t* obj, lv_anim_exec_xcb_t exec, int from, int to, int ms,
 }
 
 void SetArc(int a, int b, bool animate) {
+    if (g_arc == nullptr)
+        return;
     lv_anim_delete(g_arc, ExecArc);
     if (!animate) {
         g_arc_a = a;
@@ -206,21 +214,26 @@ void BuildOverlay() {
     lv_obj_set_style_bg_opa(g_overlay, LV_OPA_COVER, LV_PART_MAIN);
     lv_obj_remove_flag(g_overlay, LV_OBJ_FLAG_SCROLLABLE);
 
-    g_arc = lv_arc_create(g_overlay);
-    lv_obj_set_size(g_arc, w - 16, h - 16);
-    lv_obj_center(g_arc);
-    lv_arc_set_bg_angles(g_arc, kArcStart, kArcStart + kArcSweep);
-    lv_obj_remove_style(g_arc, nullptr, LV_PART_KNOB);
-    lv_obj_remove_flag(g_arc, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_set_style_arc_width(g_arc, 6, LV_PART_MAIN);
-    lv_obj_set_style_arc_color(g_arc, lv_color_hex(kTrack), LV_PART_MAIN);
-    lv_obj_set_style_arc_width(g_arc, 6, LV_PART_INDICATOR);
-    lv_obj_set_style_arc_color(g_arc, lv_color_hex(kAccent), LV_PART_INDICATOR);
-    lv_obj_set_style_arc_rounded(g_arc, true, LV_PART_INDICATOR);
+    // The circular progress arc is a narrow ellipse on a portrait screen, so omit it there.
+    g_arc = nullptr;
+    if (w >= 240) {
+        g_arc = lv_arc_create(g_overlay);
+        lv_obj_set_size(g_arc, w - 16, h - 16);
+        lv_obj_center(g_arc);
+        lv_arc_set_bg_angles(g_arc, kArcStart, kArcStart + kArcSweep);
+        lv_obj_remove_style(g_arc, nullptr, LV_PART_KNOB);
+        lv_obj_remove_flag(g_arc, LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_set_style_arc_width(g_arc, 6, LV_PART_MAIN);
+        lv_obj_set_style_arc_color(g_arc, lv_color_hex(kTrack), LV_PART_MAIN);
+        lv_obj_set_style_arc_width(g_arc, 6, LV_PART_INDICATOR);
+        lv_obj_set_style_arc_color(g_arc, lv_color_hex(kAccent), LV_PART_INDICATOR);
+        lv_obj_set_style_arc_rounded(g_arc, true, LV_PART_INDICATOR);
+    }
 
     g_title = Label(g_overlay, &font_chat_24, kAccent, kTitleW);
     lv_obj_set_height(g_title, font_chat_24.line_height);
-    lv_obj_align(g_title, LV_ALIGN_TOP_MID, 0, h * 13 / 100);
+    const int title_y = kNarrowPanel ? h * 11 / 100 : h * 13 / 100;
+    lv_obj_align(g_title, LV_ALIGN_TOP_MID, 0, title_y);
 
     g_pill = lv_obj_create(g_overlay);
     lv_obj_remove_style_all(g_pill);
@@ -242,14 +255,21 @@ void BuildOverlay() {
     g_next = Label(g_overlay, &font_chat_24, kMuted, kPillW);
     lv_obj_set_height(g_next, font_chat_24.line_height);
     lv_obj_align(g_next, LV_ALIGN_CENTER, 0, kStep);
-    g_counter = Label(g_overlay, &font_chat_24, kDim, w * 30 / 100);
+    g_counter = Label(g_overlay, &font_chat_24, kDim, kNarrowPanel ? w * 50 / 100 : w * 30 / 100);
     lv_obj_set_height(g_counter, font_chat_24.line_height);
-    lv_obj_align(g_counter, LV_ALIGN_TOP_MID, 0, h * 13 / 100 + 28);
+    lv_obj_align(g_counter, LV_ALIGN_TOP_MID, 0,
+                 kNarrowPanel ? title_y + font_chat_24.line_height + 4 : title_y + 28);
     g_hint = Label(g_overlay, &font_chat_24, kDim, kHintW);
-    lv_obj_set_height(g_hint, font_chat_24.line_height);          // one line, never wraps
-    lv_obj_align(g_hint, LV_ALIGN_BOTTOM_MID, 0, -h * 15 / 100);  // inside the arc's open end
+    if (kNarrowPanel) {
+        lv_label_set_long_mode(g_hint, LV_LABEL_LONG_MODE_WRAP);
+        lv_obj_set_height(g_hint, font_chat_24.line_height * 2);
+        lv_obj_align(g_hint, LV_ALIGN_BOTTOM_MID, 0, -h * 10 / 100);
+    } else {
+        lv_obj_set_height(g_hint, font_chat_24.line_height);          // one line, never wraps
+        lv_obj_align(g_hint, LV_ALIGN_BOTTOM_MID, 0, -h * 15 / 100);  // inside the arc's open end
+    }
 
-    g_info = Label(g_overlay, &font_chat_24, kText, w * 70 / 100);
+    g_info = Label(g_overlay, &font_chat_24, kText, kNarrowPanel ? w - 16 : w * 70 / 100);
     lv_label_set_long_mode(g_info, LV_LABEL_LONG_MODE_WRAP);
     lv_obj_set_style_text_line_space(g_info, 6, LV_PART_MAIN);
     lv_obj_align(g_info, LV_ALIGN_CENTER, 0, 0);
@@ -350,7 +370,8 @@ void Render(Motion motion = Motion::kNone) {
         SetCurrent(std::to_string(v) + "%", false);
         lv_obj_set_style_text_color(g_current, lv_color_hex(kText), LV_PART_MAIN);
         lv_obj_set_style_border_color(g_pill, lv_color_hex(kAccent), LV_PART_MAIN);
-        lv_obj_set_style_arc_color(g_arc, lv_color_hex(kAccent), LV_PART_INDICATOR);
+        if (g_arc != nullptr)
+            lv_obj_set_style_arc_color(g_arc, lv_color_hex(kAccent), LV_PART_INDICATOR);
         SetArc(kArcStart, kArcStart + kArcSweep * v / 100, animate_arc);
         SetHint(Localize("xoay chỉnh"), Localize("bấm xong"));
         if (motion == Motion::kNext || motion == Motion::kPrev)
@@ -378,7 +399,8 @@ void Render(Motion motion = Motion::kNone) {
         int seg = kArcSweep / n;
         int from = kArcStart + seg * level.index;
         SetArc(from, from + (seg > 8 ? seg - 2 : seg), animate_arc);
-        lv_obj_set_style_arc_color(g_arc, lv_color_hex(accent), LV_PART_INDICATOR);
+        if (g_arc != nullptr)
+            lv_obj_set_style_arc_color(g_arc, lv_color_hex(accent), LV_PART_INDICATOR);
         SetHint(Localize("bấm chọn"), back);
     }
     ApplyMotion(motion);
@@ -939,6 +961,7 @@ void SetPowerOffHandler(std::function<bool()> handler) { g_power_off = std::move
 void PowerOffNow() {
     if (OtaInProgress())
         return;  // never cut the power in the middle of an update
+    // The board handler keeps the MCU alive and turns off only the backlight when an alarm is pending.
     if (!g_power_off || !g_power_off()) {
         Board::GetInstance().GetDisplay()->ShowNotification(
             Localize("Đang cắm điện: rút cáp để tắt hẳn").c_str(), 4000);

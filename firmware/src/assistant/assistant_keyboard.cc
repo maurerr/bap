@@ -107,8 +107,9 @@ void UpdateField() {
         shown.assign(text.size() - 1, '*');
         shown.push_back(text.back());
     }
-    if (shown.size() > kFieldChars)
-        shown = shown.substr(shown.size() - kFieldChars);
+    const size_t field_chars = LV_HOR_RES < 240 ? 10 : kFieldChars;
+    if (shown.size() > field_chars)
+        shown = shown.substr(shown.size() - field_chars);
     lv_label_set_text(g_state->field, shown.c_str());
     std::fill(shown.begin(), shown.end(), '\0');
 }
@@ -126,7 +127,9 @@ void ShowBubble(int index) {
     const kb::Key& k = g_state->keys[index];
     const char text[2] = {k.code, '\0'};
     lv_label_set_text(g_state->bubble, text);
-    lv_obj_set_pos(g_state->bubble, k.x + k.w / 2 - 28, std::max(k.y - 62, 40));
+    const int max_x = std::max(4, static_cast<int>(LV_HOR_RES) - 60);
+    const int bx = std::clamp(k.x + k.w / 2 - 28, 4, max_x);
+    lv_obj_set_pos(g_state->bubble, bx, std::max(k.y - 62, 40));
     lv_obj_remove_flag(g_state->bubble, LV_OBJ_FLAG_HIDDEN);
 }
 
@@ -152,7 +155,7 @@ void Press(int index) {
         return;
     }
     if (g_state->editor.page != page) {
-        g_state->keys = kb::Layout(g_state->editor.page);
+        g_state->keys = kb::Layout(g_state->editor.page, LV_HOR_RES, LV_VER_RES);
         g_state->focus = std::min(g_state->focus, (int)g_state->keys.size() - 1);
         lv_obj_invalidate(g_state->board);
     }
@@ -191,7 +194,7 @@ void KeyboardOpen(const std::string& title, std::function<void(std::string)> on_
         return;
     g_state = new State();
     g_state->on_done = std::move(on_done);
-    g_state->keys = kb::Layout(kb::kLower);
+    g_state->keys = kb::Layout(kb::kLower, LV_HOR_RES, LV_VER_RES);
 
     lv_obj_t* root = lv_obj_create(lv_screen_active());
     lv_obj_remove_style_all(root);
@@ -201,15 +204,17 @@ void KeyboardOpen(const std::string& title, std::function<void(std::string)> on_
     lv_obj_remove_flag(root, LV_OBJ_FLAG_SCROLLABLE);
     g_state->root = root;
 
-    lv_obj_t* name = AddLabel(root, 200, kKeyActive);
+    const bool narrow = LV_HOR_RES < 240;
+    const int label_width = narrow ? LV_HOR_RES - 12 : 290;
+    lv_obj_t* name = AddLabel(root, narrow ? label_width : 200, kKeyActive);
     lv_label_set_text(name, title.c_str());
-    lv_obj_set_pos(name, (LV_HOR_RES - 200) / 2, 32);
+    lv_obj_set_pos(name, (LV_HOR_RES - lv_obj_get_width(name)) / 2, narrow ? 12 : 32);
 
-    g_state->field = AddLabel(root, 290, kText);
-    lv_obj_set_pos(g_state->field, (LV_HOR_RES - 290) / 2, 62);
+    g_state->field = AddLabel(root, label_width, kText);
+    lv_obj_set_pos(g_state->field, (LV_HOR_RES - label_width) / 2, narrow ? 46 : 62);
 
-    g_state->hint = AddLabel(root, 250, kMuted);
-    lv_obj_set_pos(g_state->hint, (LV_HOR_RES - 250) / 2, 92);
+    g_state->hint = AddLabel(root, label_width, kMuted);
+    lv_obj_set_pos(g_state->hint, (LV_HOR_RES - label_width) / 2, narrow ? 80 : 92);
     SetHint("Nhập mật khẩu Wi-Fi", kMuted);
 
     g_state->board = lv_obj_create(root);
@@ -250,7 +255,7 @@ void KeyboardTouch(TouchEvent event, int x, int y) {
         return;
     if (event == TouchEvent::kDown) {
         g_state->touching = true;
-        g_state->field_touch = y < kb::kTop - 8;
+        g_state->field_touch = y < kb::Top(LV_HOR_RES, LV_VER_RES) - 8;
         InvalidateKey(g_state->focus);
         g_state->focus = -1;  // the finger takes over from the wheel
     }
@@ -258,7 +263,7 @@ void KeyboardTouch(TouchEvent event, int x, int y) {
         return;  // the finger that opened the keyboard is still lifting
     if (event == TouchEvent::kUp) {
         const int index = g_state->pressed;
-        const bool field = g_state->field_touch && y < kb::kTop - 8;
+        const bool field = g_state->field_touch && y < kb::Top(LV_HOR_RES, LV_VER_RES) - 8;
         g_state->touching = false;
         SetPressed(-1);
         if (field) {

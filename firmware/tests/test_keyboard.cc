@@ -49,6 +49,35 @@ int main() {
         CHECK(typed.count(c) == 1);
     }
 
+    {  // Narrow portrait panel (Waveshare 172x640): readable keys, no overlap, full ASCII coverage.
+        constexpr int kW = 172, kH = 640;
+        std::set<char> portrait_typed;
+        const int top = Top(kW, kH);
+        for (int page : {kLower, kUpper, kDigits, kSymbols}) {
+            const auto keys = Layout(page, kW, kH);
+            for (size_t i = 0; i < keys.size(); ++i) {
+                const Key& k = keys[i];
+                CHECK(k.x >= 0 && k.x + k.w <= kW);
+                CHECK(k.y >= top && k.y + k.h <= kH);
+                CHECK(k.w >= 28);  // wide enough for 24 px glyphs and finger taps
+                CHECK(NearestKey(keys, k.x + k.w / 2, k.y + k.h / 2) == static_cast<int>(i));
+                for (size_t j = i + 1; j < keys.size(); ++j) {
+                    const Key& o = keys[j];
+                    const bool overlap =
+                        k.x < o.x + o.w && o.x < k.x + k.w && k.y < o.y + o.h && o.y < k.y + k.h;
+                    CHECK(!overlap);
+                }
+                if (k.code >= ' ')
+                    portrait_typed.insert(k.code);
+            }
+        }
+        for (char c = ' '; c <= '~'; ++c) {
+            if (!portrait_typed.count(c))
+                printf("portrait missing key: %c\n", c);
+            CHECK(portrait_typed.count(c) == 1);
+        }
+    }
+
     {  // A touch between keys picks a neighbour; a touch far away picks nothing.
         const auto keys = Layout(kLower);
         CHECK(NearestKey(keys, keys[0].x - 5, keys[0].y + 5) == 0);

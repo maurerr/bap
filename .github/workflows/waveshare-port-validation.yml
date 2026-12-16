@@ -1,0 +1,116 @@
+name: Waveshare V2 port validation
+
+on:
+  push:
+    branches: [port/waveshare-3.49-v2]
+  pull_request:
+    branches: [main]
+    paths:
+      - "firmware/**"
+      - ".github/workflows/waveshare-port-validation.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  source-and-patcher:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Syntax-check shell and Python scripts
+        shell: bash
+        run: |
+          set -euo pipefail
+          for script in \
+            firmware/build.sh \
+            firmware/build_assets.sh \
+            firmware/scripts/generate_ro_fonts.sh \
+            firmware/scripts/apply_patch.sh \
+            firmware/backup_waveshare.sh \
+            firmware/flash_waveshare.sh \
+            firmware/restore_waveshare_backup.sh \
+            firmware/flash.sh \
+            firmware/flash_app.sh \
+            firmware/flash_assets.sh \
+            firmware/ota.sh \
+            firmware/restore_stock.sh; do
+            bash -n "$script"
+          done
+          python3 -m py_compile \
+            firmware/scripts/apply_waveshare_patch.py \
+            firmware/scripts/validate_data.py
+          python3 -m json.tool firmware/data/assistant.json >/dev/null
+
+      - name: Validate data and host unit tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 firmware/scripts/validate_data.py firmware/data/assistant.json
+          mkdir -p /tmp/bap-tests
+          for src in firmware/tests/*.cc; do
+            name="$(basename "$src" .cc)"
+            g++ -std=c++17 -Wall -Wextra -O1 \
+              -I firmware/src/assistant -I firmware/src \
+              -o "/tmp/bap-tests/$name" "$src"
+            "/tmp/bap-tests/$name"
+          done
+
+      - name: Recreate pinned XiaoZhi checkout and apply both patch layers
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config --global --add safe.directory '*'
+          bash firmware/scripts/apply_patch.sh
+          python3 firmware/scripts/apply_waveshare_patch.py vendor/xiaozhi-esp32
+          # The board overlay must be safe to run again on a prepared worktree.
+          python3 firmware/scripts/apply_waveshare_patch.py vendor/xiaozhi-esp32
+          git -C vendor/xiaozhi-esp32 diff --check
+          grep -q 'Axs15231bTouchTracker' \
+            vendor/xiaozhi-esp32/main/boards/waveshare/esp32-s3-touch-lcd-3.49-v2/waveshare-s3-touch-lcd-3.49-v2.cc
+          grep -q 'scl_wait_us = 200000' \
+            vendor/xiaozhi-esp32/main/boards/waveshare/esp32-s3-touch-lcd-3.49-v2/waveshare-s3-touch-lcd-3.49-v2.cc
+          ! grep -q 'esp_lcd_panel_disp_on_off' \
+            vendor/xiaozhi-esp32/main/boards/waveshare/esp32-s3-touch-lcd-3.49-v2/waveshare-s3-touch-lcd-3.49-v2.cc
+          grep -q 'task_stack = 12 \* 1024' \
+            vendor/xiaozhi-esp32/main/boards/waveshare/esp32-s3-touch-lcd-3.49-v2/custom_lcd_display.cc
+          grep -q 'timer_period_ms = 5' \
+            vendor/xiaozhi-esp32/main/boards/waveshare/esp32-s3-touch-lcd-3.49-v2/custom_lcd_display.cc
+          grep -q 'void CustomLcdDisplay::SetupUI()' \
+            vendor/xiaozhi-esp32/main/boards/waveshare/esp32-s3-touch-lcd-3.49-v2/custom_lcd_display.cc
+          grep -q 'void CustomLcdDisplay::SetChatMessage(' \
+            vendor/xiaozhi-esp32/main/boards/waveshare/esp32-s3-touch-lcd-3.49-v2/custom_lcd_display.cc
+          grep -q 'void CustomLcdDisplay::SetTheme(' \
+            vendor/xiaozhi-esp32/main/boards/waveshare/esp32-s3-touch-lcd-3.49-v2/custom_lcd_display.cc
+
+  waveshare-firmware-build:
+    runs-on: ubuntu-latest
+    env:
+      BOARD: waveshare-3.49-v2
+      MODE: gemini
+      LANG_CODE: ro-RO
+      GEMINI_API_KEY: CI-ONLY-NOT-A-REAL-KEY
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build Waveshare firmware and assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker info >/dev/null
+          bash firmware/build.sh
+          bash firmware/build_assets.sh
+          test -s vendor/xiaozhi-esp32/build/bap-waveshare-3.49-v2.bin
+          test -s firmware/build/assets.bin
+          test -s vendor/xiaozhi-esp32/build/partition_table/partition-table.bin
+          # font_chat_24 must be mutable (.data, not .rodata) so InstallFontFallback() can set .fallback at boot.
+          grep -q '^lv_font_t font_chat_24 = {' firmware/build/ro-fonts/font_chat_24.c
+          ! grep -q 'const lv_font_t font_chat_24' firmware/build/ro-fonts/font_chat_24.c
+          docker run --rm -v "$PWD/vendor/xiaozhi-esp32":/project espressif/idf:release-v6.1 \
+            bash -c 'xtensa-esp32s3-elf-nm /project/build/xiaozhi.elf | grep -E " [Dd] font_chat_24$"'
+          # Font generation and builds must never dirty tracked repository files.
+          test -z "$(git status --porcelain --untracked-files=no)"
+          echo "Builds completed. No binaries are uploaded from this workflow."

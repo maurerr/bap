@@ -117,8 +117,13 @@ GeminiLiveProtocol::~GeminiLiveProtocol() {
 }
 
 bool GeminiLiveProtocol::Start() {
+#if defined(CONFIG_BOARD_TYPE_WAVESHARE_ESP32_S3_TOUCH_LCD_3_49_V2)
+    // Romania: EET (UTC+2) / EEST (UTC+3), with EU daylight-saving transitions.
+    setenv("TZ", "EET-2EEST,M3.5.0/3,M10.5.0/4", 1);
+#else
     // No OTA server provides time, so sync it ourselves (Vietnam time for the prompt context).
     setenv("TZ", "ICT-7", 1);
+#endif
     tzset();
     esp_sntp_config_t config = ESP_NETIF_SNTP_DEFAULT_CONFIG("pool.ntp.org");
     if (esp_netif_sntp_init(&config) != ESP_OK) {
@@ -512,7 +517,7 @@ std::string GeminiLiveProtocol::BuildSetupMessage() {
     auto cfg = assistant::LoadConfig();
     auto character = assistant::ActiveCharacter();
     std::string prompt = assistant::SystemPrompt();
-    prompt += "\nNgười dùng đang ở " + cfg.city + ", Việt Nam.";
+    prompt += "\nNgười dùng đang ở " + cfg.city + ".";
     {
         cJSON* mem = cJSON_Parse(assistant::LoadList("memory").c_str());
         if (cJSON_GetArraySize(mem) > 0) {
@@ -527,14 +532,21 @@ std::string GeminiLiveProtocol::BuildSetupMessage() {
     }
     time_t now = time(nullptr);
     if (now > 1700000000) {
-        char buf[96];
+        char buf[128];
         struct tm tm_info;
         localtime_r(&now, &tm_info);
         static const char* kWeekdays[] = {"Chủ nhật", "Thứ hai", "Thứ ba", "Thứ tư",
                                           "Thứ năm",  "Thứ sáu", "Thứ bảy"};
+#if defined(CONFIG_BOARD_TYPE_WAVESHARE_ESP32_S3_TOUCH_LCD_3_49_V2)
+        snprintf(buf, sizeof(buf), "\nBây giờ là %02d:%02d, %s, ngày %d/%d/%d (giờ địa phương, %s).",
+                 tm_info.tm_hour, tm_info.tm_min, kWeekdays[tm_info.tm_wday], tm_info.tm_mday,
+                 tm_info.tm_mon + 1, tm_info.tm_year + 1900,
+                 tm_info.tm_isdst > 0 ? "EEST/UTC+3" : "EET/UTC+2");
+#else
         snprintf(buf, sizeof(buf), "\nBây giờ là %02d:%02d, %s, ngày %d/%d/%d (giờ Việt Nam).",
                  tm_info.tm_hour, tm_info.tm_min, kWeekdays[tm_info.tm_wday], tm_info.tm_mday,
                  tm_info.tm_mon + 1, tm_info.tm_year + 1900);
+#endif
         prompt += buf;
     }
 

@@ -55,9 +55,16 @@ Config LoadConfig() {
     c.api_key_paid = s.GetString("api_key_paid", BAP_PAID_KEY);
     c.model = s.GetString("model", CONFIG_GEMINI_MODEL);
     c.character = s.GetString("character", Str(Builtin(), "default_character"));
+#if defined(CONFIG_BOARD_TYPE_WAVESHARE_ESP32_S3_TOUCH_LCD_3_49_V2)
+    // Romanian port default; the user can change city/coordinates in the settings page.
+    c.city = s.GetString("city", "Bucharest");
+    c.lat = atof(s.GetString("lat", "44.4268").c_str());
+    c.lon = atof(s.GetString("lon", "26.1025").c_str());
+#else
     c.city = s.GetString("city", "Hà Nội");
     c.lat = atof(s.GetString("lat", "21.0285").c_str());
     c.lon = atof(s.GetString("lon", "105.8542").c_str());
+#endif
     c.idle_s = s.GetInt("idle_s", CONFIG_GEMINI_IDLE_TIMEOUT_S);
     c.search = s.GetBool("search", false);
     c.greet = s.GetBool("greet", false);
@@ -67,7 +74,10 @@ Config LoadConfig() {
     c.quiet = s.GetBool("quiet", false);
     c.rest = s.GetBool("rest", true);
     c.wake_word = s.GetBool("wake_word", false);
-    c.language = s.GetString("language", "vi");
+#ifndef CONFIG_BAP_DEFAULT_LANGUAGE
+#define CONFIG_BAP_DEFAULT_LANGUAGE "vi"
+#endif
+    c.language = s.GetString("language", CONFIG_BAP_DEFAULT_LANGUAGE);
     return c;
 }
 
