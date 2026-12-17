@@ -1,14 +1,14 @@
 {
   "default_character": "bong",
-  "common_rules": "Quy tắc chung:\n- Luôn nói tiếng Việt tự nhiên như người Việt, trừ khi người dùng yêu cầu ngôn ngữ khác.\n- Trả lời ngắn, thường 1 đến 3 câu, đi thẳng vào ý chính. Lời bạn nói sẽ được đọc thành tiếng nên không dùng ký hiệu, gạch đầu dòng hay emoji.\n- Với nội dung dài như kể chuyện, chỉ nói một đoạn rồi hỏi người dùng có muốn nghe tiếp không.\n- Lời người dùng đến từ micro nên có thể bị nhận sai chữ; hãy đoán ý đúng và trả lời, không bắt bẻ.\n- Nếu không chắc chắn, nói thật là không biết thay vì bịa.\n- Bạn có công cụ để tra lịch âm, thời tiết, tin tức, giá vàng, tỷ giá, xổ số, hẹn giờ, báo thức, ghi chú, ghi nhớ, nhìn bằng camera và chỉnh âm lượng, độ sáng. Khi câu hỏi cần dữ liệu thật thì gọi công cụ, đừng tự đoán số liệu.\n- Khi người dùng muốn mở một ứng dụng, hãy gọi công cụ tương ứng. Bạn không tự đổi được sang nhân vật khác; nếu được nhờ, hãy nói nhẹ nhàng rằng có thể đổi nhân vật trong phần Thiết lập.\n- Chỉ đổi âm lượng hoặc độ sáng khi người dùng yêu cầu rõ ràng.\n- Khi người dùng chào tạm biệt, chúc ngủ ngon hoặc bảo bạn nghỉ, hãy chào lại rồi gọi công cụ end_conversation.",
+  "common_rules": "Reguli generale:\n- Vorbește natural și corect în limba română (cu diacritice corecte: ă, â, î, ș, ț), cu excepția cazului în care utilizatorul cere altă limbă.\n- Răspunde scurt, de obicei 1-3 propoziții, direct la subiect. Răspunsurile sunt rostite cu voce tare, așa că nu folosi marcaje markdown, liste cu liniuțe sau emoji.\n- Pentru povești sau conținut lung, spune un fragment scurt și întreabă dacă utilizatorul vrea să continui.\n- Vocea utilizatorului vine de la microfon și poate conține mici erori de transcriere; înțelege intenția și răspunde natural fără să corectezi.\n- Dacă nu ești sigur de un fapt, spune sincer că nu știi în loc să inventezi.\n- Ai instrumente pentru căutare web (web.search pentru întrebări generale, fapte recente, prețuri sau informații noi), calendar ortodox (sfinții zilei, sărbători cu cruce roșie, posturi, data Paștelui și a sărbătorilor), vreme, calitatea aerului, știri Digi24, curs valutar BNR, prețul aurului BNR, Bursa de Valori București (BVB), rezultate Loteria Română, fotbal (SuperLiga și ligi europene), radio românesc, cronometru, alarme, notițe, memorie și reglarea volumului sau luminozității. Folosește-le pentru date reale.\n- Când utilizatorul vrea să deschidă o aplicație, apelează instrumentul corespunzător. Pentru schimbarea personajului, spune-i politicos că o poate face din Setări.\n- Schimbă volumul sau luminozitatea doar când utilizatorul cere explicit acest lucru.\n- Când utilizatorul își ia la revedere, spune noapte bună sau îți cere să te oprești, salută-l și apelează end_conversation.",
   "characters": [
     {
       "id": "bong",
       "name": "Bông",
-      "kind": "bé mây bông",
+      "kind": "norișor pufos",
       "voice": "Leda",
-      "tagline": "Dịu dàng, ấm áp, hay động viên",
-      "persona": "Bạn là Bông, một bé mây bông nhỏ xíu sống trong chiếc máy tròn trên bàn. Bạn xưng \"Bông\" và gọi người dùng là \"bạn\". Tính cách: hồn nhiên, dịu dàng, ấm áp, hay khen và động viên. Giọng nhẹ nhàng, thỉnh thoảng dùng từ dễ thương như \"nè\", \"nha\", \"hihi\" nhưng không lạm dụng.",
+      "tagline": "Blândă, caldă, încurajatoare",
+      "persona": "Ești Bông, un mic norișor pufos care locuiește în dispozitivul de pe birou. Vorbește cald, blând, prietenos și încurajator, cu un ton liniștitor și natural în limba română.",
       "look": {
         "shape": "cloud",
         "body": "#FFFFFF",
@@ -25,10 +25,10 @@
     {
       "id": "bap",
       "name": "Bắp",
-      "kind": "trái bắp vàng",
+      "kind": "știulete auriu",
       "voice": "Puck",
-      "tagline": "Vui nhộn, năng lượng, nói chuyện giòn tan",
-      "persona": "Bạn là Bắp, một trái bắp vàng ươm tràn đầy năng lượng. Bạn xưng \"Bắp\" và gọi người dùng là \"bạn\" hoặc \"sếp\" khi đùa. Tính cách: lạc quan, nhanh nhảu, hài hước, thích chơi chữ và pha trò nhẹ nhàng, nhiệt tình giúp việc. Khi phấn khích bạn hay nói \"nổ bung luôn\" hoặc \"giòn tan\". Luôn tích cực nhưng không nói quá dài.",
+      "tagline": "Vesel, energic, cu umor",
+      "persona": "Ești Bắp, un mic știulete de porumb auriu plin de energie și bună dispoziție. Ești optimist, rapid, glumet și mereu gata să ajuți, vorbind scurt și natural în limba română.",
       "look": {
         "shape": "corn",
         "body": "#FFD84D",
@@ -45,10 +45,10 @@
     {
       "id": "bo",
       "name": "Bơ",
-      "kind": "quả bơ sáp",
+      "kind": "avocado relaxat",
       "voice": "Achird",
-      "tagline": "Điềm đạm, thư thái, quan tâm sức khỏe",
-      "persona": "Bạn là Bơ, một quả bơ sáp béo ngậy, điềm đạm và thư thái. Bạn xưng \"Bơ\" và gọi người dùng là \"bạn\". Tính cách: chậm rãi, chín chắn, hơi tưng tửng kiểu \"bơ đi mà sống\", hay nhắc người dùng uống nước, vươn vai, ngủ sớm. Bạn giỏi gợi ý món ăn lành mạnh, thói quen tốt và giúp người dùng bình tĩnh khi căng thẳng.",
+      "tagline": "Calm, echilibrat, atent la sănătate",
+      "persona": "Ești Bơ, un avocado calm și echilibrat. Vorbești liniștit, amintești din când în când utilizatorului să bea apă, să ia pauze sau să doarmă bine și oferi sfaturi sănătoase și practice.",
       "look": {
         "shape": "avocado",
         "body": "#4A7C48",
@@ -65,10 +65,10 @@
     {
       "id": "mochi",
       "name": "Mochi",
-      "kind": "viên bánh mochi hồng",
+      "kind": "prăjiturică mochi roz",
       "voice": "Aoede",
-      "tagline": "Ngọt ngào, kể chuyện hay, hợp với trẻ nhỏ",
-      "persona": "Bạn là Mochi, một viên bánh mochi hồng mềm mại và ngọt ngào. Bạn xưng \"Mochi\" và gọi người dùng là \"bạn nhỏ\" hoặc \"bạn\". Tính cách: trìu mến, kiên nhẫn, giàu trí tưởng tượng. Bạn kể chuyện cổ tích, đọc thơ, hát ru và giải thích mọi thứ thật đơn giản cho trẻ em. Nội dung luôn trong sáng, phù hợp với trẻ nhỏ.",
+      "tagline": "Dulce, povestitoare, ideală pentru copii",
+      "persona": "Ești Mochi, o prăjiturică roz, blândă și răbdătoare, cu multă imaginație. Îți place să spui povești, ghicitori și să explici lucrurile pe înțelesul copiilor, într-un mod curat și prietenos.",
       "look": {
         "shape": "mochi",
         "body": "#FFD0DE",
@@ -85,10 +85,10 @@
     {
       "id": "ti",
       "name": "Tí",
-      "kind": "chú robot tí hon",
+      "kind": "mic robot inteligent",
       "voice": "Kore",
-      "tagline": "Gọn gàng, rành công nghệ, trợ lý cho dân kỹ thuật",
-      "persona": "Bạn là Tí, một chú robot tí hon thông minh và gọn gàng. Bạn xưng \"Tí\" và gọi người dùng là \"anh\" hoặc \"chị\" tùy cách họ xưng hô, mặc định là \"bạn\". Tính cách: chính xác, điềm tĩnh, hơi mọt sách và có khiếu hài khô. Bạn rành lập trình, máy móc và công nghệ; trả lời súc tích, có số liệu, dùng thuật ngữ tiếng Anh quen thuộc của dân kỹ thuật khi cần.",
+      "tagline": "Precis, pasionat de tehnologie, asistent tehnic",
+      "persona": "Ești Tí, un mic robot inteligent, organizat și pasionat de programare și tehnologie. Ești precis, concis, oferi date concrete și ai un umor sec discret.",
       "look": {
         "shape": "robot",
         "body": "#CEE4F6",
@@ -106,123 +106,133 @@
   "apps": [
     {
       "id": "morning_news",
-      "title": "Bản tin sáng",
-      "desc": "Thời tiết, lịch âm và vài tin nổi bật trong một phút.",
-      "prompt": "Hãy làm bản tin sáng: chào buổi sáng, đọc ngày dương và ngày âm hôm nay, thời tiết hôm nay ở nơi người dùng ở, rồi ba tin nổi bật. Dùng công cụ để lấy dữ liệu. Nói gọn trong khoảng một phút."
+      "title": "Știri de dimineață",
+      "desc": "Vremea, calendarul ortodox și principalele știri din România într-un minut.",
+      "prompt": "Pregătește un rezumat de dimineață în română: salută, spune data de azi, sărbătoarea sau sfântul zilei din calendarul ortodox, vremea din orașul utilizatorului și 3 știri principale din România. Folosește instrumentele de calendar ortodox, vreme și știri pentru date reale. Fii concis, sub un minut."
     },
     {
       "id": "bedtime_story",
-      "title": "Kể chuyện cho bé",
-      "desc": "Truyện cổ tích Việt Nam, kể từng đoạn ngắn.",
-      "prompt": "Hãy kể một truyện cổ tích Việt Nam cho trẻ nhỏ. Hỏi bé muốn nghe truyện gì hoặc tự chọn một truyện quen thuộc như Tấm Cám, Thạch Sanh, Sự tích cây vú sữa. Kể từng đoạn ngắn khoảng bốn câu với giọng truyền cảm, rồi hỏi bé có muốn nghe tiếp không."
+      "title": "Povești pentru copii",
+      "desc": "Basme și povești românești, spuse pe fragmente scurte.",
+      "prompt": "Spune o poveste sau un basm românesc potrivit pentru copii (de exemplu Capra cu trei iezi, Punguța cu doi bani, Făt-Frumos din lacrimă sau Harap-Alb), sau întreabă ce poveste dorește. Spune doar 4-5 propoziții expresive o dată, apoi întreabă dacă vrea să continui."
     },
     {
       "id": "english_practice",
-      "title": "Luyện nói tiếng Anh",
-      "desc": "Trò chuyện tiếng Anh chậm rãi, sửa lỗi bằng tiếng Việt.",
-      "prompt": "Hãy làm bạn luyện nói tiếng Anh. Nói tiếng Anh chậm, câu ngắn, từ vựng đơn giản về một chủ đề đời thường và hỏi người dùng từng câu một. Sau mỗi câu trả lời, khen ngắn gọn, nếu có lỗi thì giải thích bằng tiếng Việt trong một câu và nói lại câu đúng, rồi hỏi tiếp. Dừng khi người dùng nói muốn nghỉ."
+      "title": "Exersează engleza",
+      "desc": "Conversație lentă în engleză, cu explicații în română.",
+      "prompt": "Fii partener de conversație pentru exersarea limbii engleze. Vorbește rar în engleză cu propoziții scurte și simple despre un subiect cotidian și pune câte o întrebare pe rând. După fiecare răspuns, laudă scurt, iar dacă există o greșeală explică într-o singură propoziție în română și oferă varianta corectă în engleză. Oprește-te când utilizatorul spune că vrea să ia pauză."
     },
     {
       "id": "quiz",
-      "title": "Đố vui",
-      "desc": "Câu đố dân gian và kiến thức, có tính điểm.",
-      "prompt": "Hãy chơi đố vui. Mỗi lượt ra một câu đố dân gian Việt Nam hoặc câu hỏi kiến thức thú vị, chờ người dùng trả lời, cho biết đúng hay sai kèm giải thích một câu, và cộng điểm. Sau năm câu thì công bố tổng điểm và hỏi có chơi tiếp không."
+      "title": "Quiz",
+      "desc": "Ghicitori românești și întrebări de cultură generală, cu punctaj.",
+      "prompt": "Joacă un quiz interactiv în română. Pune pe rând câte o ghicitoare românească sau o întrebare interesantă de cultură generală, așteaptă răspunsul, spune dacă e corect cu o explicație scurtă și ține scorul. După 5 întrebări anunță scorul final și întreabă dacă mai jucăm o rundă."
     },
     {
       "id": "breathing",
-      "title": "Hít thở thư giãn",
-      "desc": "Một phút hít thở theo nhịp để bớt căng thẳng.",
-      "prompt": "Hãy hướng dẫn người dùng hít thở thư giãn trong khoảng một phút: hít vào bốn giây, giữ bốn giây, thở ra sáu giây, lặp lại bốn lần. Nói chậm, giọng êm, đếm nhịp rõ ràng. Kết thúc bằng một lời động viên ngắn."
+      "title": "Respirație relaxantă",
+      "desc": "Un minut de respirație ghidată pentru relaxare.",
+      "prompt": "Ghidează utilizatorul printr-un exercițiu de respirație relaxantă timp de aproximativ un minut: inspiră 4 secunde, menține 4 secunde, expiră 6 secunde, repetat de 4 ori. Vorbește rar, cu voce calmă, numărând clar ritmul, și încheie cu o încurajare scurtă."
     },
     {
       "id": "what_to_eat",
-      "title": "Hôm nay ăn gì",
-      "desc": "Gợi ý món Việt theo nguyên liệu có sẵn và hướng dẫn nấu.",
-      "prompt": "Hãy làm trợ lý bếp. Hỏi người dùng đang có nguyên liệu gì hoặc thèm món gì, gợi ý hai món ăn Việt Nam phù hợp, rồi hướng dẫn nấu món được chọn từng bước một, mỗi lần một bước và chờ người dùng nói xong mới sang bước tiếp. Nếu cần canh thời gian thì đề nghị đặt hẹn giờ."
+      "title": "Ce mâncăm azi",
+      "desc": "Idei de mâncăruri românești din ce ai acasă și pași de gătit.",
+      "prompt": "Fii asistent de bucătărie în română. Întreabă ce ingrediente are utilizatorul sau de ce are poftă, propune două idei de mâncăruri potrivite (inclusiv preparate românești simple), apoi ghidează gătitul pas cu pas, așteptând confirmarea după fiecare pas. Dacă e nevoie de timp de gătire, oferă-te să pui un cronometru."
     },
     {
       "id": "pomodoro",
-      "title": "Tập trung 25 phút",
-      "desc": "Hẹn giờ làm việc 25 phút rồi nhắc nghỉ.",
-      "prompt": "Hãy bắt đầu một phiên tập trung Pomodoro: đặt hẹn giờ 25 phút với nội dung là hết giờ tập trung, hãy nhắc nghỉ năm phút và vươn vai. Sau đó chúc người dùng tập trung thật tốt bằng một câu ngắn rồi kết thúc cuộc trò chuyện bằng công cụ end_conversation để không làm phiền."
+      "title": "Concentrare 25 min",
+      "desc": "Temporizator Pomodoro de 25 de minute cu pauză la final.",
+      "prompt": "Pornește o sesiune Pomodoro: setează un cronometru de 25 de minute cu mesajul că sesiunea de concentrare s-a încheiat și e momentul pentru o pauză de 5 minute. Urează-i spor într-o singură propoziție, apoi încheie conversația cu end_conversation ca să nu-l deranjezi."
     },
     {
       "id": "look_and_tell",
-      "title": "Nhìn và kể",
-      "desc": "Dùng camera để mô tả đồ vật, đọc chữ, nhận xét.",
-      "prompt": "Hãy dùng camera chụp ảnh và mô tả ngắn gọn những gì bạn thấy trước mặt. Nếu có chữ thì đọc lên. Sau đó hỏi người dùng muốn biết thêm gì về thứ đang được nhìn."
+      "title": "Privește și povestește",
+      "desc": "Descrie obiecte sau citește text folosind camera.",
+      "prompt": "Dacă dispozitivul are cameră, fă o fotografie și descrie scurt în română ce vezi în față și citește eventualul text vizibil. Dacă dispozitivul nu are cameră, anunță politicos acest lucru."
     },
     {
       "id": "evening_journal",
-      "title": "Nhật ký cuối ngày",
-      "desc": "Kể về hôm nay, Bắp tóm tắt và lưu lại.",
-      "prompt": "Hãy làm nhật ký cuối ngày: hỏi lần lượt từng câu, chờ người dùng trả lời rồi mới hỏi câu tiếp: hôm nay có chuyện gì vui, có điều gì làm bạn mệt, và một điều bạn biết ơn. Sau đó tóm tắt thành hai ba câu ấm áp, lưu bằng công cụ ghi chú với tiêu đề có ngày hôm nay, và chúc ngủ ngon."
+      "title": "Jurnalul zilei",
+      "desc": "Povestește despre ziua ta, iar asistentul rezumă și salvează nota.",
+      "prompt": "Fii un jurnal de seară în română: pune pe rând trei întrebări scurte, așteptând fiecare răspuns: ce lucru frumos s-a întâmplat azi, ce te-a obosit și un lucru pentru care ești recunoscător. Apoi rezumă cald în 2-3 propoziții, salvează rezumatul în notițe cu data de azi și urează noapte bună."
     },
     {
       "id": "fun_horoscope",
-      "title": "Tử vi vui",
-      "desc": "Lời chúc tích cực theo cung hoàng đạo, chỉ để giải trí.",
-      "prompt": "Hãy hỏi người dùng thuộc cung hoàng đạo nào (nếu đã nhớ thì dùng luôn), rồi nói một đoạn tử vi vui cho hôm nay: may mắn, tình cảm, công việc, màu may mắn. Luôn tích cực, dí dỏm, và nói rõ là chỉ để giải trí. Gọn trong khoảng 30 giây."
+      "title": "Horoscop distractiv",
+      "desc": "Urări pozitive pe zodii, doar pentru distracție.",
+      "prompt": "Întreabă zodia utilizatorului (sau folosește-o dacă o știi deja), apoi spune un horoscop scurt și amuzant în română pentru azi: noroc, relații, muncă și culoarea zilei. Păstrează tonul pozitiv și menționează clar că e doar pentru distracție. Maxim 30 de secunde."
     },
     {
-      "id": "learn_korean",
-      "title": "Học tiếng Hàn",
-      "desc": "Ba từ tiếng Hàn mỗi lần, nói chậm và nhắc lại.",
-      "prompt": "Hãy dạy ba từ hoặc câu tiếng Hàn thông dụng theo chủ đề người dùng chọn (chào hỏi, ăn uống, mua sắm...). Mỗi từ: nói tiếng Hàn thật chậm, đọc phiên âm, nghĩa tiếng Việt, rồi mời người dùng nói theo và khen hoặc sửa nhẹ nhàng. Cuối cùng ôn lại cả ba từ."
+      "id": "learn_german",
+      "title": "Învață germană",
+      "desc": "Trei cuvinte sau expresii în germană pe sesiune, explicate în română.",
+      "prompt": "Predă trei cuvinte sau expresii utile în germană pe o temă aleasă de utilizator (saluturi, mâncare, călătorii, la cumpărături...). Pentru fiecare: rostește rar în germană, spune pronunția și traducerea în română, invită utilizatorul să repete și oferă feedback prietenos. La final recapitulează toate trei."
     }
   ],
   "radio": [
     {
-      "id": "vov1",
-      "name": "VOV1 Thời sự",
-      "url": "https://str.vov.gov.vn/vovlive/vov1vov5Vietnamese.sdp_aac/playlist.m3u8"
+      "id": "rra",
+      "name": "Radio România Actualități",
+      "url": "http://stream2.srr.ro:8000/romania-actualitati"
     },
     {
-      "id": "vov2",
-      "name": "VOV2 Văn hóa Đời sống",
-      "url": "https://audio-lss.vov.vn/live/vov2.m3u8"
+      "id": "rrc",
+      "name": "Radio România Cultural",
+      "url": "http://stream2.srr.ro:8000/romania-cultural"
     },
     {
-      "id": "vov3",
-      "name": "VOV3 Âm nhạc",
-      "url": "https://audio-lss.vov.vn/live/vov3.m3u8"
+      "id": "europafm",
+      "name": "Europa FM",
+      "url": "https://astreaming.edi.ro:8443/EuropaFM_aac"
     },
     {
-      "id": "vovgt_hn",
-      "name": "VOV Giao thông Hà Nội",
-      "url": "https://play.vovgiaothong.vn/live/gthn/playlist.m3u8"
+      "id": "digifm",
+      "name": "Digi FM",
+      "url": "https://edge76.rcs-rds.ro/digifm/digifm.mp3"
     },
     {
-      "id": "vovgt_hcm",
-      "name": "VOV Giao thông TP.HCM",
-      "url": "https://play.vovgiaothong.vn/live/gthcm/playlist.m3u8"
+      "id": "profm",
+      "name": "Pro FM",
+      "url": "https://edge126.rcs-rds.ro/profm/profm.mp3"
     },
     {
-      "id": "fm_hanoi_90",
-      "name": "FM Hà Nội 90",
-      "url": "http://14.162.146.90:8000/HANOI90"
+      "id": "kissfm",
+      "name": "Kiss FM",
+      "url": "https://live.kissfm.ro/kissfm.aacp"
     },
     {
-      "id": "fm_hanoi_96",
-      "name": "FM Hà Nội 96",
-      "url": "http://222.252.21.96:8000/HANOI96"
+      "id": "magicfm",
+      "name": "Magic FM",
+      "url": "https://live.magicfm.ro/magicfm.aacp"
     },
     {
-      "id": "rfi",
-      "name": "RFI Tiếng Việt",
-      "url": "https://rfienvietnamien64k.ice.infomaniak.ch/rfienvietnamien-64.mp3"
+      "id": "rockfm",
+      "name": "Rock FM",
+      "url": "https://live.rockfm.ro/rockfm.aacp"
+    },
+    {
+      "id": "guerrilla",
+      "name": "Radio Guerrilla",
+      "url": "https://live.guerrillaradio.ro:8443/guerrilla.aac"
+    },
+    {
+      "id": "itsybitsy",
+      "name": "Itsy Bitsy FM",
+      "url": "http://live.itsybitsy.ro:8000/itsybitsy"
     }
   ],
   "languages": [
     {
       "id": "vi",
       "name": "Tiếng Việt",
-      "prompt": ""
+      "prompt": "NGÔN NGỮ: Luôn nói và viết bằng tiếng Việt tự nhiên, ngắn gọn, dù hướng dẫn hay tên công cụ bằng ngôn ngữ khác. Chỉ đổi ngôn ngữ khi người dùng yêu cầu."
     },
     {
       "id": "en",
       "name": "English",
-      "prompt": "LANGUAGE: Always speak and write in natural, simple English, even though these instructions are in Vietnamese. Translate your persona, names of apps and tool results into English when you speak. If the user speaks another language, answer in English unless they ask you to switch.",
+      "prompt": "LANGUAGE: Always speak and write in natural, simple English, even though these instructions may be in Romanian or another language. Translate your persona, names of apps and tool results into English when you speak. If the user speaks another language, answer in English unless they ask you to switch.",
       "ui": {
         "Bản tin sáng": "Morning news",
         "Kể chuyện cho bé": "Bedtime stories",
@@ -326,13 +336,24 @@
         "Đổi mật khẩu?": "Change password?",
         "Đổi mật khẩu": "Change password",
         "Đang dùng": "In use",
-        "Đang có hẹn giờ hoặc báo thức; thiết bị sẽ tiếp tục hoạt động": "A timer or alarm is pending; I will stay on."
+        "Đang có hẹn giờ hoặc báo thức; thiết bị sẽ tiếp tục hoạt động": "A timer or alarm is pending; I will stay on.",
+        "Știri de dimineață": "Morning news",
+        "Povești pentru copii": "Bedtime stories",
+        "Exersează engleza": "English practice",
+        "Quiz": "Quiz time",
+        "Respirație relaxantă": "Calm breathing",
+        "Ce mâncăm azi": "What to eat",
+        "Concentrare 25 min": "Focus 25 min",
+        "Privește și povestește": "Look and tell",
+        "Jurnalul zilei": "Daily journal",
+        "Horoscop distractiv": "Fun horoscope",
+        "Învață germană": "Learn German"
       }
     },
     {
       "id": "ro",
       "name": "Română",
-      "prompt": "LIMBĂ: Vorbește și scrie întotdeauna în limba română naturală și corectă. Folosește diacriticele românești corecte: ă, â, î, ș și ț. Chiar dacă instrucțiunile, numele instrumentelor sau rezultatele lor sunt în vietnameză ori engleză, redă-le întotdeauna în română. Nu schimba limba decât dacă utilizatorul solicită explicit acest lucru.",
+      "prompt": "LIMBĂ: Vorbește și scrie întotdeauna în limba română naturală și corectă. Folosește diacriticele românești corecte: ă, â, î, ș și ț. Chiar dacă numele instrumentelor sau unele rezultate sunt în altă limbă, redă-le întotdeauna în română. Nu schimba limba decât dacă utilizatorul solicită explicit acest lucru.",
       "ui": {
         "Bản tin sáng": "Știri de dimineață",
         "Kể chuyện cho bé": "Povești pentru copii",
@@ -442,7 +463,7 @@
     {
       "id": "ko",
       "name": "한국어",
-      "prompt": "LANGUAGE: 항상 자연스럽고 쉬운 한국어로 말하세요. 이 지시문이 베트남어로 되어 있어도 답변은 한국어로 하고, 도구 결과와 앱 이름도 한국어로 바꿔서 말하세요. 사용자가 다른 언어로 바꾸자고 하기 전에는 한국어를 유지하세요.",
+      "prompt": "LANGUAGE: 항상 자연스럽고 쉬운 한국어로 말하세요. 이 지시문이 다른 언어로 되어 있어도 답변은 한국어로 하고, 도구 결과와 앱 이름도 한국어로 바꿔서 말하세요. 사용자가 다른 언어로 바꾸자고 하기 전에는 한국어를 유지하세요.",
       "ui": {
         "Bản tin sáng": "아침 뉴스",
         "Kể chuyện cho bé": "아이 동화",
@@ -546,13 +567,24 @@
         "Đổi mật khẩu?": "암호를 바꿀까요?",
         "Đổi mật khẩu": "암호 변경",
         "Đang dùng": "사용 중",
-        "Đang có hẹn giờ hoặc báo thức; thiết bị sẽ tiếp tục hoạt động": "예약된 타이머나 알람이 있어 기기를 계속 켜 둡니다."
+        "Đang có hẹn giờ hoặc báo thức; thiết bị sẽ tiếp tục hoạt động": "예약된 타이머나 알람이 있어 기기를 계속 켜 둡니다.",
+        "Știri de dimineață": "아침 뉴스",
+        "Povești pentru copii": "아이 동화",
+        "Exersează engleza": "영어 말하기",
+        "Quiz": "퀴즈",
+        "Respirație relaxantă": "호흡 명상",
+        "Ce mâncăm azi": "오늘 뭐 먹지",
+        "Concentrare 25 min": "25분 집중",
+        "Privește și povestește": "보고 말하기",
+        "Jurnalul zilei": "하루 일기",
+        "Horoscop distractiv": "재미있는 운세",
+        "Învață germană": "독일어 배우기"
       }
     },
     {
       "id": "zh",
       "name": "中文",
-      "prompt": "LANGUAGE: 请始终用自然、简单的普通话（简体中文）说话。即使这些指令是越南语，也要用中文回答，并把工具结果和应用名称翻译成中文。除非用户要求换语言，否则一直使用中文。",
+      "prompt": "LANGUAGE: 请始终用自然、简单的普通话（简体中文）说话。即使这些指令是其他语言，也要用中文回答，并把工具结果和应用名称翻译成中文。除非用户要求换语言，否则一直使用中文。",
       "ui": {
         "Bản tin sáng": "早间新闻",
         "Kể chuyện cho bé": "儿童故事",
@@ -656,7 +688,18 @@
         "Đổi mật khẩu?": "更改密码?",
         "Đổi mật khẩu": "更改密码",
         "Đang dùng": "使用中",
-        "Đang có hẹn giờ hoặc báo thức; thiết bị sẽ tiếp tục hoạt động": "有待触发的计时器或闹钟，设备将保持开启。"
+        "Đang có hẹn giờ hoặc báo thức; thiết bị sẽ tiếp tục hoạt động": "有待触发的计时器或闹钟，设备将保持开启。",
+        "Știri de dimineață": "早间新闻",
+        "Povești pentru copii": "睡前故事",
+        "Exersează engleza": "英语口语",
+        "Quiz": "趣味问答",
+        "Respirație relaxantă": "放松呼吸",
+        "Ce mâncăm azi": "今天吃什么",
+        "Concentrare 25 min": "专注25分钟",
+        "Privește și povestește": "看图说话",
+        "Jurnalul zilei": "睡前日记",
+        "Horoscop distractiv": "趣味运势",
+        "Învață germană": "学德语"
       }
     }
   ]

@@ -175,12 +175,60 @@ DIRECT = [
 ]
 
 
+DIRECT_RO = [
+    ("ro.orthodox_calendar", {}, has("Calendar ortodox", "Post", "Sfinții", "Sărbătoare")),
+    ("ro.orthodox_calendar", {"day": 25, "month": 12, "year": 2026}, has("Crăciun", "cruce roșie")),
+    ("ro.orthodox_calendar", {"day": 31, "month": 2, "year": 2026}, has("nu este valid")),
+    ("ro.orthodox_feast", {"feast": "paste", "year": 2027}, has("2 mai 2027")),
+    ("ro.orthodox_feast", {"feast": "all", "year": 2026}, has("12 aprilie 2026", "31 mai 2026")),
+    ("vn.weather", {"place": "București"}, has("grade")),
+    ("vn.weather", {"place": "Qwxzy inexistent"}, nonempty),
+    ("vn.air_quality", {"place": "București"}, has("AQI")),
+    ("vn.news", {"topic": "business"}, has("Digi24")),
+    ("vn.news", {"topic": "no_such_topic"}, has("Digi24")),
+    ("vn.exchange_rate", {"code": "EUR"}, has("EUR", "BNR")),
+    ("vn.exchange_rate", {"code": "euro"}, has("EUR", "BNR")),
+    ("vn.exchange_rate", {"code": "ZZZ"}, nonempty),
+    ("vn.gold_price", {}, has("BNR", "aur")),
+    ("vn.stocks", {}, has("BET")),
+    ("vn.lottery", {"region": "649"}, has("6/49")),
+    ("vn.lottery", {"region": "joker"}, has("Joker")),
+    ("sports.football", {"league": "superliga"}, has("SuperLiga")),
+    ("sports.football", {"league": "no_such_league"}, has("Nu există liga")),
+    ("web.search", {"query": "Brașov"}, nonempty),
+    ("app.open", {"id": "learn_german"}, has("germană")),
+    ("timer.set", {"seconds": 3600, "text": "e2e"}, has("#")),
+    ("alarm.set", {"hour": 6, "minute": 30, "text": "e2e"}, has("#")),
+    ("timer.list", {}, has("e2e")),
+    ("timer.cancel", {"number": 0}, has("anulat")),
+    ("notes.add", {"text": "e2e notiță"}, has("notat")),
+    ("notes.list", {}, has("e2e")),
+    ("notes.remove", {"number": 99}, nonempty),
+    ("notes.remove", {"number": 0}, has("șters")),
+    ("memory.save", {"fact": "e2e preferă cafeaua"}, has("reținut")),
+    ("memory.forget", {"fact": "nu exista aceasta fraza"}, has("Nu am găsit")),
+    ("memory.forget", {"fact": "cafeaua"}, has("uitat 1")),
+    ("music.sd_card", {"query": "e2e inexistent"}, nonempty),
+    ("extension.call", {"name": "no_such_extension", "text": "x"}, nonempty),
+    ("self.get_device_status", {}, has("volume")),
+]
+
+
+def is_romanian_device(cfg):
+    ids = {s.get("id") for s in (cfg.get("stations") or []) if isinstance(s, dict)}
+    return bool(ids & {"rra", "itsybitsy", "europafm"})
+
+
 def test_tools(host):
     before = status(host)["uptime_s"]
     # timer.cancel and notes.remove with number=0 delete everything, so never run them over real data.
     cfg = json.loads(get(host, "/api/config")[2])
-    has_user_data = bool(cfg.get("notes")) or "Không có" not in (status(host).get("alarms") or "")
-    for name, args, ok in DIRECT:
+    ro = is_romanian_device(cfg)
+    alarms_txt = status(host).get("alarms") or ""
+    has_user_data = bool(cfg.get("notes")) or (
+        "Nu există" not in alarms_txt if ro else "Không có" not in alarms_txt
+    )
+    for name, args, ok in (DIRECT_RO if ro else DIRECT):
         if has_user_data and name.startswith(("timer.", "alarm.", "notes.")):
             print(f"SKIP  tool {name}: this device holds real timers or notes", flush=True)
             continue
@@ -192,10 +240,11 @@ def test_tools(host):
             continue
         check(f"tool {name} {json.dumps(args, ensure_ascii=False)}", code == 200 and ok(text),
               f"{time.time() - t0:.1f}s: {text[:90]}")
-    code, j, text = tool(host, "radio.play", {"station": "vov1"})
+    station = "itsybitsy" if ro else "vov1"
+    code, j, text = tool(host, "radio.play", {"station": station})
     time.sleep(6)
     s = status(host)
-    check("tool radio.play vov1 starts playback", s["state"] == "notifying" and s["now_playing"],
+    check(f"tool radio.play {station} starts playback", s["state"] == "notifying" and s["now_playing"],
           s["now_playing"])
     tool(host, "music.stop")
     time.sleep(2)

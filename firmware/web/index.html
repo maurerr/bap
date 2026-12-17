@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="vi">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Bắp</title>
+<title>Bap</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Ctext y=%22.9em%22 font-size=%2290%22%3E%E2%98%81%EF%B8%8F%3C/text%3E%3C/svg%3E">
 <style>
 :root{color-scheme:light dark;--bg:#f4f6fb;--card:#fff;--fg:#2b2440;--muted:#7a7391;--line:#e6e3f0;--accent:#7c5cff;--accent-fg:#fff;--soft:#efeaff;--ok:#1f9d6b;--bad:#d64562;--me:#e3f1ff}
@@ -82,243 +82,259 @@ pre{margin:0;font:13px/1.5 ui-monospace,Menlo,monospace;white-space:pre-wrap;col
 <main>
 <header>
   <div class="face"><img id="avatar" alt="" width="64" height="64"></div>
-  <div><h1 id="title">…</h1><div class="state"><i class="dot" id="dot"></i><span id="state">Đang kết nối…</span></div></div>
+  <div><h1 id="title">…</h1><div class="state"><i class="dot" id="dot"></i><span id="state">Connecting…</span></div></div>
 </header>
 
 <nav role="tablist">
-  <button role="tab" data-tab="chat" aria-selected="true">Trò chuyện</button>
-  <button role="tab" data-tab="me" aria-selected="false">Cá nhân hóa</button>
-  <button role="tab" data-tab="sys" aria-selected="false">Hệ thống</button>
+  <button role="tab" data-tab="chat" aria-selected="true">Chat</button>
+  <button role="tab" data-tab="me" aria-selected="false">Personalize</button>
+  <button role="tab" data-tab="sys" aria-selected="false">System</button>
 </nav>
 
 <div class="tab" id="tab-chat">
 <section>
-  <h2>Trò chuyện</h2>
-  <div class="playing" id="playing" hidden><span><span class="eq" aria-hidden="true"><i></i><i></i><i></i></span><b id="playingTitle"></b></span><button type="button" id="stopBtn">■ Dừng</button></div>
-  <div class="chat" id="chat"><span class="empty">Chưa có cuộc trò chuyện nào. Nói "Hi Lili" với máy hoặc gõ ở dưới.</span></div>
-  <form class="say" id="sayForm"><input type="text" id="sayText" placeholder="Gõ câu muốn nói" autocomplete="off"><button class="primary">Gửi</button></form>
+  <h2>Chat</h2>
+  <div class="playing" id="playing" hidden><span><span class="eq" aria-hidden="true"><i></i><i></i><i></i></span><b id="playingTitle"></b></span><button type="button" id="stopBtn">■ Stop</button></div>
+  <div class="chat" id="chat"><span class="empty">No conversation yet. Double-tap the screen, press BOOT, or type a message below.</span></div>
+  <form class="say" id="sayForm"><input type="text" id="sayText" placeholder="Type a message" autocomplete="off"><button class="primary">Send</button></form>
   <div class="chips" id="chips"></div>
-  <button type="button" id="talk">Bật / tắt nghe bằng micro</button>
+  <button type="button" id="talk">Start / stop microphone</button>
 </section>
 <section>
   <h2>Radio</h2>
   <div class="chips" id="stations"></div>
-  <small>Bấm để phát trên máy. Hoặc nói: "Mở VOV3", "Bật FM Hà Nội".</small>
+  <small>Tap to play on the device, or ask by voice.</small>
 </section>
 <section>
-  <h2>Ứng dụng</h2>
+  <h2>Apps</h2>
   <div class="apps" id="apps"></div>
-  <small>Cũng có thể mở bằng giọng nói, ví dụ: "Mở đố vui", "Kể chuyện cho bé đi".</small>
+  <small>You can also launch apps by voice, for example: "Start a quiz" or "Tell a bedtime story".</small>
 </section>
 <section>
-  <h2>Hẹn giờ và báo thức</h2>
+  <h2>Timers &amp; Alarms</h2>
   <pre id="alarms">…</pre>
-  <small>Đặt bằng giọng nói, ví dụ: "Hẹn giờ 10 phút", "7 giờ sáng mai gọi mình dậy và đọc thời tiết".</small>
+  <small>Set by voice, for example: "Set a 10-minute timer" or "Wake me up tomorrow at 7 AM and read the weather".</small>
 </section>
 <section>
-  <h2>Ghi chú</h2>
+  <h2>Notes</h2>
   <ul id="notes"></ul>
 </section>
 </div>
 
 <div class="tab" id="tab-me" hidden>
 <section>
-  <h2>Nhân vật</h2>
+  <h2>Character</h2>
   <div class="chars" id="chars"></div>
-  <small>Chọn nhân vật để trò chuyện. Cũng có thể đổi bằng giọng nói: "Gọi Bắp ra đây".</small>
+  <small>Choose a character to talk with, or switch by voice.</small>
 </section>
 <section>
-  <h2 id="editTitle">Tùy chỉnh</h2>
+  <h2 id="editTitle">Customize</h2>
   <div class="row">
-    <label>Tên gọi<input type="text" id="c_name" maxlength="40"></label>
-    <label>Giọng nói<select id="c_voice"></select></label>
+    <label>Name<input type="text" id="c_name" maxlength="40"></label>
+    <label>Voice<select id="c_voice"></select></label>
   </div>
-  <label>Tính cách và cách nói chuyện<textarea id="c_persona" maxlength="3000"></textarea></label>
-  <button type="button" class="link" id="resetChar">Khôi phục nhân vật này về mặc định</button>
+  <label>Personality &amp; speaking style<textarea id="c_persona" maxlength="3000"></textarea></label>
+  <button type="button" class="link" id="resetChar">Reset this character to defaults</button>
 </section>
 <section>
-  <h2>Những điều đã nhớ về bạn</h2>
+  <h2>Remembered about you</h2>
   <ul id="memory"></ul>
 </section>
 <section>
-  <h2>Ngôn ngữ</h2>
-  <label>Bắp nói bằng<small>Đổi xong, cuộc trò chuyện sau sẽ dùng ngôn ngữ mới.</small><select id="language"></select></label>
+  <h2>Language</h2>
+  <label>Assistant language<small>Takes effect on the next conversation.</small><select id="language"></select></label>
 </section>
 <section>
-  <h2>Nơi ở</h2>
-  <label>Thành phố<small>Dùng cho thời tiết.</small><select id="cityPick"></select></label>
-  <label>Tên hiển thị<input type="text" id="city" maxlength="60"></label>
-  <div class="row"><label>Vĩ độ<input type="number" id="lat" step="0.0001"></label><label>Kinh độ<input type="number" id="lon" step="0.0001"></label></div>
+  <h2>Location</h2>
+  <label>City<small>Used for weather and air quality.</small><select id="cityPick"></select></label>
+  <label>Display name<input type="text" id="city" maxlength="60"></label>
+  <div class="row"><label>Latitude<input type="number" id="lat" step="0.0001"></label><label>Longitude<input type="number" id="lon" step="0.0001"></label></div>
 </section>
 </div>
 
 <div class="tab" id="tab-sys" hidden>
 <section>
-  <h2>Âm thanh và màn hình</h2>
-  <label>Âm lượng: <span id="volV"></span><input type="range" id="volume" min="0" max="100"></label>
-  <label>Độ sáng: <span id="briV"></span><input type="range" id="brightness" min="5" max="100"></label>
-  <label class="check"><input type="checkbox" id="wake_word"><span>Gọi bằng giọng nói (“Hi Lili”)<br><small>Bật thì gọi “Hi Lili” là máy nghe. Tắt (mặc định) thì chạm 2 lần vào màn hình hoặc nhấn núm xoay để nói chuyện; micro được nghỉ khi máy chờ nên đỡ tốn điện hơn.</small></span></label>
-  <label class="check"><input type="checkbox" id="presence"><span>Nhận biết có người<br><small>Chip AI trong camera nhận ra người ngay trên máy (không gửi ảnh đi đâu): màn hình sáng lên và nhân vật mừng rỡ. Không tốn lượt Gemini.</small></span></label>
-  <label class="check"><input type="checkbox" id="morning"><span>Chào buổi sáng<br><small>Lần đầu thấy bạn trong buổi sáng (6 đến 10 giờ), nhân vật chào và đọc bản tin sáng ngắn: thời tiết, lịch âm, tin chính. Mỗi ngày một lần. Cần bật "Nhận biết có người".</small></span></label>
-  <label class="check"><input type="checkbox" id="quiet"><span>Không làm phiền ban đêm<br><small>22 giờ đến 6 giờ: tắt nghe từ đánh thức (TV hay tiếng nói chuyện không làm máy thức dậy). Vẫn chạm đúp màn hình hoặc bấm núm xoay để nói chuyện.</small></span></label>
-  <label class="check"><input type="checkbox" id="rest"><span>Nghỉ màn hình<br><small>Vắng người 5 phút thì màn hình dịu xuống và gương mặt đứng yên, 15 phút thì tắt hẳn cho đỡ tốn điện. Chạm, xoay núm, nói từ đánh thức hoặc có người đi qua (khi bật "Nhận biết có người") là sáng lại.</small></span></label>
-  <label class="check"><input type="checkbox" id="night_dim"><span>Chế độ đêm<br><small>22 giờ đến 6 giờ: màn hình dịu khi nghỉ, loa nhỏ tối đa 35%, sáng ra trả lại như cũ.</small></span></label>
-  <label>Tự nghỉ sau khi im lặng (giây)<input type="number" id="idle_s" min="10" max="300"></label>
-  <label class="check"><input type="checkbox" id="greet"><span>Tự chào khi camera thấy người<br><small>Nhận diện chạy ngay trên máy, không gửi hình đi đâu; Gemini sẽ nói lời chào (tốn một lượt trò chuyện).</small></span></label>
+  <h2>Audio &amp; Display</h2>
+  <label>Volume: <span id="volV"></span><input type="range" id="volume" min="0" max="100"></label>
+  <label>Brightness: <span id="briV"></span><input type="range" id="brightness" min="5" max="100"></label>
+  <label class="check"><input type="checkbox" id="wake_word"><span>Voice wake word (“Hi Lili”)<br><small>When enabled, say “Hi Lili” to start talking. When off (default), double-tap the screen or press BOOT; the mic rests while idle to save power.</small></span></label>
+  <label class="check"><input type="checkbox" id="presence"><span>Presence detection<br><small>On-device camera AI wakes the screen when someone approaches (only on boards with a camera). Uses no Gemini quota.</small></span></label>
+  <label class="check"><input type="checkbox" id="morning"><span>Morning briefing<br><small>Once per morning (6:00–10:00) on first detection, greets you with weather and headlines. Requires presence detection.</small></span></label>
+  <label class="check"><input type="checkbox" id="quiet"><span>Night do-not-disturb<br><small>22:00–06:00: pauses wake-word listening so TV or conversation won't trigger it. Double-tap or button still works.</small></span></label>
+  <label class="check"><input type="checkbox" id="rest"><span>Screen sleep<br><small>After 5 min idle the screen dims and stops animating; after 15 min the screen turns off to save power. Tap, press BOOT, or say the wake word to wake.</small></span></label>
+  <label class="check"><input type="checkbox" id="night_dim"><span>Night mode<br><small>22:00–06:00: dims screen while idle and caps speaker volume at 35%, then restores in the morning.</small></span></label>
+  <label>Idle timeout (seconds)<input type="number" id="idle_s" min="10" max="300"></label>
+  <label class="check"><input type="checkbox" id="greet"><span>Greet when someone is detected<br><small>On-device camera detection triggers a spoken Gemini greeting (uses one session).</small></span></label>
 </section>
 <section>
   <h2>Gemini</h2>
-  <label>API key miễn phí<small id="keyNow"></small><input type="password" id="api_key" placeholder="Để trống nếu không đổi" autocomplete="off"></label>
-  <label>API key trả phí (dự phòng)<small id="paidNow"></small><input type="password" id="api_key_paid" placeholder="Để trống nếu không đổi, gõ - để xoá" autocomplete="off"></label>
+  <label>Free API key<small id="keyNow"></small><input type="password" id="api_key" placeholder="Leave blank to keep current" autocomplete="off"></label>
+  <label>Paid fallback API key<small id="paidNow"></small><input type="password" id="api_key_paid" placeholder="Leave blank to keep, enter - to clear" autocomplete="off"></label>
   <small id="keyStats"></small>
   <label>Model<input type="text" id="model" maxlength="80"></label>
-  <label class="check"><input type="checkbox" id="search"><span>Cho phép tìm Google<br><small>Không có trong hạn mức miễn phí: khi bật, phần lớn phiên sẽ dùng key trả phí. Không có key trả phí thì máy sẽ tự tắt mục này.</small></span></label>
+  <label class="check"><input type="checkbox" id="search"><span>Enable Google Search grounding<br><small>Not included in free-tier limits: most sessions will use the paid fallback key. Automatically disabled if no paid key is set.</small></span></label>
 </section>
 <section>
-  <h2>Tiện ích mở rộng</h2>
-  <small>Địa chỉ HTTP trong mạng nhà (Home Assistant, server riêng…). Khi cần, trợ lý gửi POST dạng JSON {"action","text"} và đọc lại câu trả lời. Cần khởi động lại máy sau khi đổi.</small>
+  <h2>Web Search (Free Tier)</h2>
+  <small>Works with your free Gemini API key via the on-device <code>web.search</code> tool (no Google billing needed). If no Search API key is set, falls back to keyless Wikipedia + Google News RSS.</small>
+  <label>Search provider
+    <select id="search_provider">
+      <option value="auto">Auto-detect (by API key, or keyless fallback)</option>
+      <option value="tavily">Tavily (1,000 free/month — app.tavily.com)</option>
+      <option value="serper">Serper.dev Google (2,500 free — serper.dev)</option>
+      <option value="brave">Brave Search API (api.search.brave.com)</option>
+      <option value="free">Keyless only (Wikipedia + Google News RSS)</option>
+    </select>
+  </label>
+  <label>Search API key<small id="searchKeyNow"></small><input type="password" id="search_api_key" placeholder="Leave blank to keep, enter - to clear" autocomplete="off"></label>
+</section>
+<section>
+  <h2>Extensions (Webhooks)</h2>
+  <small>Local HTTP endpoints on your home network (Home Assistant, custom server…). When invoked, the assistant sends a JSON POST {"action","text"} and speaks the response. Reboot after changing.</small>
   <div id="hooks" style="display:grid;gap:10px"></div>
-  <button type="button" id="addHook">Thêm tiện ích</button>
+  <button type="button" id="addHook">Add extension</button>
 </section>
 <section>
   <h2>Wi-Fi</h2>
   <small id="wifiNow"></small>
   <ul id="wifiList"></ul>
   <form class="say" id="wifiForm" autocomplete="off">
-    <input type="text" id="wifiSsid" placeholder="Tên mạng (2.4 GHz)" maxlength="32" aria-label="Tên mạng Wi-Fi">
-    <input type="password" id="wifiPass" placeholder="Mật khẩu" maxlength="64" aria-label="Mật khẩu Wi-Fi">
-    <button>Thêm</button>
+    <input type="text" id="wifiSsid" placeholder="Network name (2.4 GHz)" maxlength="32" aria-label="Wi-Fi network name">
+    <input type="password" id="wifiPass" placeholder="Password" maxlength="64" aria-label="Wi-Fi password">
+    <button>Add</button>
   </form>
-  <small>Máy tự nối vào mạng nào trong danh sách bắt được. Hữu ích khi mang máy đi nơi khác. Chỉ hỗ trợ Wi-Fi 2.4 GHz.</small>
-  <button type="button" id="wifiSetup">Cài Wi-Fi mới bằng điện thoại</button>
-  <small>Máy sẽ phát Wi-Fi tên Bap-xxxx; kết nối điện thoại vào đó rồi mở 192.168.4.1. Trang này sẽ mất kết nối cho tới khi cài xong.</small>
+  <small>The device automatically connects to the strongest saved 2.4 GHz network in range.</small>
+  <button type="button" id="wifiSetup">Set up Wi-Fi via phone hotspot</button>
+  <small>Starts the Bap-xxxx setup hotspot; connect your phone to it and open 192.168.4.1. This page will disconnect until setup completes.</small>
 </section>
 <section>
-  <h2>Mật khẩu trang này</h2>
+  <h2>Web UI Password</h2>
   <small id="pwNow"></small>
-  <label>Mật khẩu mới<input type="password" id="webPw" autocomplete="new-password" maxlength="64" placeholder="Ít nhất 4 ký tự"></label>
-  <button type="button" id="pwSave">Đặt mật khẩu</button>
-  <button type="button" id="pwClear" class="secondary">Bỏ mật khẩu</button>
-  <small>Khi mở trang, trình duyệt sẽ hỏi: tên đăng nhập gõ gì cũng được, mật khẩu là mật khẩu này. Quên mật khẩu: giữ nút xoay 20 giây để đưa máy về mặc định.</small>
+  <label>New password<input type="password" id="webPw" autocomplete="new-password" maxlength="64" placeholder="At least 4 characters"></label>
+  <button type="button" id="pwSave">Set password</button>
+  <button type="button" id="pwClear" class="secondary">Remove password</button>
+  <small>When enabled, your browser will prompt for HTTP Basic authentication (any username, with this password).</small>
 </section>
 <section>
-  <h2>Tình trạng máy</h2>
-  <div id="health"><small>Đang đo…</small></div>
-  <button type="button" id="healthBtn" class="secondary">Đo lại</button>
+  <h2>Device Health</h2>
+  <div id="health"><small>Measuring…</small></div>
+  <button type="button" id="healthBtn" class="secondary">Refresh</button>
 </section>
 <section>
-  <h2>Máy</h2>
+  <h2>Device</h2>
   <small id="ver"></small>
-  <label>Cập nhật firmware<small>Chọn file bap.bin. Máy tự khởi động lại khi xong.</small><input type="file" id="fw" accept=".bin"></label>
-  <div class="row"><button type="button" id="ota" disabled>Cập nhật</button><button type="button" id="reboot">Khởi động lại máy</button></div>
+  <label>Firmware update<small>Select a compiled .bin image. The device reboots automatically when finished.</small><input type="file" id="fw" accept=".bin"></label>
+  <div class="row"><button type="button" id="ota" disabled>Update</button><button type="button" id="reboot">Reboot device</button></div>
 </section>
 </div>
 </main>
 
-<div class="bar" id="bar"><div><span id="msg">Thay đổi có hiệu lực ở lần trò chuyện kế tiếp.</span><button class="primary" id="save">Lưu</button></div></div>
+<div class="bar" id="bar"><div><span id="msg">Changes take effect on the next conversation.</span><button class="primary" id="save">Save</button></div></div>
 
 <script>
 const $=id=>document.getElementById(id);
 const H={'Content-Type':'application/json','X-Bap':'1'};
 const VOICES=['Leda','Aoede','Kore','Zephyr','Callirrhoe','Autonoe','Despina','Erinome','Laomedeia','Sulafat','Puck','Charon','Fenrir','Orus','Achird'];
-const CITIES=[['Bucharest',44.4268,26.1025],['Cluj-Napoca',46.7712,23.6236],['Timișoara',45.7489,21.2087],['Iași',47.1585,27.6014],['Brașov',45.6579,25.6012],['Constanța',44.1598,28.6348],['Hà Nội',21.0285,105.8542],['TP. Hồ Chí Minh',10.7769,106.7009],['Đà Nẵng',16.0544,108.2022],['Hải Phòng',20.8449,106.6881],['Cần Thơ',10.0452,105.7469],['Huế',16.4637,107.5909],['Nha Trang',12.2388,109.1967],['Đà Lạt',11.9404,108.4583],['Vũng Tàu',10.346,107.0843],['Quy Nhơn',13.783,109.2197],['Vinh',18.6796,105.6813],['Hạ Long',20.9712,107.0448]];
-const CHIPS=['Hôm nay âm lịch ngày bao nhiêu?','Thời tiết hôm nay thế nào?','Đọc tin mới nhất','Giá vàng hôm nay','Tỷ giá đô la','Chứng khoán hôm nay','Tối nay có trận bóng nào?','Xổ số miền Bắc','Hẹn giờ 5 phút','Kể chuyện cười đi'];
-const STATES={idle:'Đang nghỉ',connecting:'Đang thức dậy…',listening:'Đang nghe',speaking:'Đang nói',starting:'Đang khởi động',activating:'Đang khởi động',wifi_configuring:'Đang cài Wi-Fi',upgrading:'Đang cập nhật',notifying:'Đang phát nhạc'};
+const CITIES=[['București',44.4268,26.1025],['Cluj-Napoca',46.7712,23.6236],['Timișoara',45.7489,21.2087],['Iași',47.1585,27.6014],['Brașov',45.6579,25.6012],['Constanța',44.1598,28.6348],['Oradea',47.0722,21.9217],['Sibiu',45.7983,24.1256],['Craiova',44.3302,23.7949],['Galați',45.4353,28.008],['Ploiești',44.9462,26.0254],['Arad',46.1866,21.3123],['Târgu Mureș',46.5425,24.5575],['Bacău',46.567,26.9146]];
+const CHIPS=["What's the weather today?",'Read the latest news',"What's on the Orthodox calendar today?",'Any football matches tonight?','Set a 5-minute timer',"What's the EUR/RON exchange rate?"];
+const STATES={idle:'Standby',connecting:'Waking up…',listening:'Listening',speaking:'Speaking',starting:'Starting',activating:'Starting',wifi_configuring:'Wi-Fi setup',upgrading:'Updating',notifying:'Playing audio'};
 let cfg={},chars=[],editing='',lists={notes:[],memory:[]},hooks=[],dirty=false,logKey='';
 
 VOICES.forEach(v=>$('c_voice').add(new Option(v,v)));
-$('cityPick').add(new Option('Chọn nhanh…',''));
+$('cityPick').add(new Option('Quick select…',''));
 CITIES.forEach((c,i)=>$('cityPick').add(new Option(c[0],i)));
 CHIPS.forEach(t=>{const b=document.createElement('button');b.type='button';b.textContent=t;b.onclick=()=>say(t);$('chips').append(b)});
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{document.querySelectorAll('nav button').forEach(x=>x.setAttribute('aria-selected',x===b));['chat','me','sys'].forEach(t=>$('tab-'+t).hidden=t!==b.dataset.tab)});
 
 let barT;function showBar(){clearTimeout(barT);$('bar').classList.add('show')}
 function msg(t,cls){$('msg').textContent=t;$('msg').className=cls||'';showBar();if(cls==='ok'&&!dirty)barT=setTimeout(()=>$('bar').classList.remove('show'),2500)}
-const CFG_IDS=new Set(['c_name','c_voice','c_persona','language','cityPick','city','lat','lon','presence','morning','quiet','rest','wake_word','night_dim','idle_s','greet','api_key','api_key_paid','model','search']);
-['input','change'].forEach(ev=>document.addEventListener(ev,e=>{if(CFG_IDS.has(e.target.id)||e.target.closest('#hooks'))msg('Có thay đổi chưa lưu. Có hiệu lực ở lần trò chuyện kế tiếp.')}));
+const CFG_IDS=new Set(['c_name','c_voice','c_persona','language','cityPick','city','lat','lon','presence','morning','quiet','rest','wake_word','night_dim','idle_s','greet','api_key','api_key_paid','model','search','search_provider','search_api_key']);
+['input','change'].forEach(ev=>document.addEventListener(ev,e=>{if(CFG_IDS.has(e.target.id)||e.target.closest('#hooks'))msg('Unsaved changes. Changes take effect on the next conversation.')}));
 function el(tag,text,cls){const e=document.createElement(tag);if(text)e.textContent=text;if(cls)e.className=cls;return e}
 function renderList(key,empty){const ul=$(key);ul.textContent='';if(!lists[key].length){ul.append(el('li',empty,'empty'));return}
-  lists[key].forEach((t,i)=>{const li=el('li'),b=el('button','Xóa');b.type='button';b.onclick=()=>{lists[key].splice(i,1);dirty=true;renderList(key,empty);msg('Bấm Lưu để xác nhận xóa.')};li.append(el('span',t),b);ul.append(li)})}
+  lists[key].forEach((t,i)=>{const li=el('li'),b=el('button','Delete');b.type='button';b.onclick=()=>{lists[key].splice(i,1);dirty=true;renderList(key,empty);msg('Click Save to confirm deletion.')};li.append(el('span',t),b);ul.append(li)})}
 function renderHooks(){const box=$('hooks');box.textContent='';hooks.forEach((h,i)=>{const d=el('div','','hook');
-  [['name','Tên, ví dụ: den_phong_khach','text'],['desc','Mô tả để trợ lý biết khi nào dùng','text'],['url','http://homeassistant.local:8123/api/webhook/bap','url']].forEach(([k,ph,ty])=>{const inp=el('input');inp.type=ty;inp.placeholder=ph;inp.value=h[k]||'';inp.setAttribute('aria-label',ph);inp.oninput=()=>{h[k]=inp.value;dirty=true};d.append(inp)});
-  const b=el('button','Xóa tiện ích này');b.type='button';b.onclick=()=>{hooks.splice(i,1);dirty=true;renderHooks()};d.append(b);box.append(d)});
-  if(!hooks.length)box.append(el('span','Chưa có tiện ích nào.','empty'))}
+  [['name','Name, e.g. living_room_light','text'],['desc','Description so the assistant knows when to use it','text'],['url','http://homeassistant.local:8123/api/webhook/bap','url']].forEach(([k,ph,ty])=>{const inp=el('input');inp.type=ty;inp.placeholder=ph;inp.value=h[k]||'';inp.setAttribute('aria-label',ph);inp.oninput=()=>{h[k]=inp.value;dirty=true};d.append(inp)});
+  const b=el('button','Remove extension');b.type='button';b.onclick=()=>{hooks.splice(i,1);dirty=true;renderHooks()};d.append(b);box.append(d)});
+  if(!hooks.length)box.append(el('span','No extensions configured.','empty'))}
 function cur(){return chars.find(c=>c.id===editing)||chars[0]}
 function stash(){const c=cur();if(!c)return;c.name=$('c_name').value.trim()||c.default_name;c.voice=$('c_voice').value;c.persona=$('c_persona').value.trim()||c.default_persona}
-function showChar(){const c=cur();if(!c)return;$('editTitle').textContent='Tùy chỉnh '+c.name;$('c_name').value=c.name;
+function showChar(){const c=cur();if(!c)return;$('editTitle').textContent='Customize '+c.name;$('c_name').value=c.name;
   if(![...$('c_voice').options].some(o=>o.value===c.voice))$('c_voice').add(new Option(c.voice,c.voice));
   $('c_voice').value=c.voice;$('c_persona').value=c.persona}
 function renderChars(){const box=$('chars');box.textContent='';chars.forEach(c=>{const b=el('button');b.type='button';b.setAttribute('aria-pressed',c.id===cfg.character);
   const img=el('img');img.src='/face?c='+c.id+'&e='+(c.id===cfg.character?'happy':'relaxed');img.alt='';img.loading='lazy';
-  b.append(img,el('span',c.name),el('small',c.tagline));b.onclick=()=>{stash();cfg.character=c.id;editing=c.id;renderChars();showChar();msg('Bấm Lưu để đổi sang '+c.name+'.')};box.append(b)})}
-function renderStations(){const box=$('stations');box.textContent='';(cfg.stations||[]).forEach(s=>{const b=el('button','📻 '+s.name);b.type='button';b.onclick=()=>post('/api/tool',{name:'radio.play',arguments:{station:s.id}}).then(()=>{msg('Đang mở '+s.name,'ok');setTimeout(status,2500)}).catch(()=>msg('Không mở được kênh này.','bad'));box.append(b)})}
+  b.append(img,el('span',c.name),el('small',c.tagline));b.onclick=()=>{stash();cfg.character=c.id;editing=c.id;renderChars();showChar();msg('Click Save to switch to '+c.name+'.')};box.append(b)})}
+function renderStations(){const box=$('stations');box.textContent='';(cfg.stations||[]).forEach(s=>{const b=el('button','📻 '+s.name);b.type='button';b.onclick=()=>post('/api/tool',{name:'radio.play',arguments:{station:s.id}}).then(()=>{msg('Playing '+s.name,'ok');setTimeout(status,2500)}).catch(()=>msg('Failed to play this station.','bad'));box.append(b)})}
 function renderApps(){const box=$('apps');box.textContent='';(cfg.apps||[]).forEach(a=>{const b=el('button');b.type='button';b.append(el('span',a.title),el('small',a.desc));
-  b.onclick=()=>post('/api/app',{id:a.id}).then(()=>msg('Đã mở '+a.title+'.','ok')).catch(()=>msg('Không mở được.','bad'));box.append(b)})}
-async function load(){try{cfg=await (await fetch('/api/config')).json()}catch(e){msg('Không tải được cấu hình.','bad');return}
-  ['city','lat','lon','idle_s','model','volume','brightness'].forEach(k=>{if(cfg[k]!==undefined)$(k).value=cfg[k]});
+  b.onclick=()=>post('/api/app',{id:a.id}).then(()=>msg('Started '+a.title+'.','ok')).catch(()=>msg('Failed to start app.','bad'));box.append(b)})}
+async function load(){try{cfg=await (await fetch('/api/config')).json()}catch(e){msg('Failed to load configuration.','bad');return}
+  ['city','lat','lon','idle_s','model','volume','brightness','search_provider'].forEach(k=>{if(cfg[k]!==undefined)$(k).value=cfg[k]});
   ['search','greet','night_dim','presence','morning','quiet','rest','wake_word'].forEach(k=>$(k).checked=!!cfg[k]);
   $('language').innerHTML=(cfg.languages||[]).map(l=>`<option value="${l.id}">${l.name}</option>`).join('');$('language').value=cfg.language||'vi';
-  chars=cfg.characters||[];editing=cfg.character;const a=chars.find(c=>c.id===cfg.character)||{name:'Trợ lý'};
-  $('pwNow').textContent=cfg.has_password?'Đã bật mật khẩu.':'Chưa có mật khẩu: ai cùng mạng Wi-Fi cũng mở được trang này.';
-  $('keyNow').textContent=cfg.api_key_masked?'Đang dùng: '+cfg.api_key_masked:'Chưa có key';
-  $('paidNow').textContent=cfg.api_key_paid_masked?'Đang dùng: '+cfg.api_key_paid_masked:'Chưa có key';
-  const k=cfg.keys;$('keyStats').textContent=k?'Từ lúc bật máy: '+k.free_sessions+' phiên miễn phí, '+k.paid_sessions+' phiên trả phí. '+(k.free_rest_s>0?'Key miễn phí hết hạn mức, quay lại sau '+k.free_rest_s+' giây.':'Đang ưu tiên key miễn phí.'):'';
+  chars=cfg.characters||[];editing=cfg.character;const a=chars.find(c=>c.id===cfg.character)||{name:'Assistant'};
+  $('pwNow').textContent=cfg.has_password?'Password protection is enabled.':'No password set: anyone on the same Wi-Fi network can open this page.';
+  $('keyNow').textContent=cfg.api_key_masked?'Current: '+cfg.api_key_masked:'Not set';
+  $('paidNow').textContent=cfg.api_key_paid_masked?'Current: '+cfg.api_key_paid_masked:'Not set';
+  $('searchKeyNow').textContent=cfg.search_api_key_masked?'Current: '+cfg.search_api_key_masked:'Not set (using keyless Wikipedia + News fallback)';
+  const k=cfg.keys;$('keyStats').textContent=k?'Since boot: '+k.free_sessions+' free sessions, '+k.paid_sessions+' paid sessions. '+(k.free_rest_s>0?'Free key rate-limited, retrying in '+k.free_rest_s+' s.':'Using free key first.'):'';
   $('title').textContent=a.name;document.title=a.name;$('avatar').src='/face?c='+cfg.character+'&e=happy';
   $('volV').textContent=$('volume').value;$('briV').textContent=$('brightness').value;
   lists.notes=cfg.notes||[];lists.memory=cfg.memory||[];hooks=cfg.hooks||[];dirty=false;
-  renderList('notes','Chưa có ghi chú. Thử nói: "Ghi chú mua sữa".');renderList('memory','Chưa nhớ gì. Thử nói: "Nhớ giúp mình là mình thích trà sữa".');renderHooks();renderChars();showChar();renderApps();renderStations()}
+  renderList('notes','No notes yet. Try saying: "Note: buy milk".');renderList('memory','Nothing remembered yet. Try saying: "Remember that I like espresso".');renderHooks();renderChars();showChar();renderApps();renderStations()}
 async function post(url,body){const r=await fetch(url,{method:'POST',headers:H,body:JSON.stringify(body)});if(!r.ok)throw new Error(await r.text());return r.json()}
-async function save(){stash();const b={character:cfg.character,characters:chars.map(c=>({id:c.id,name:c.name,voice:c.voice,persona:c.persona})),city:$('city').value.trim(),lat:+$('lat').value,lon:+$('lon').value,idle_s:+$('idle_s').value,model:$('model').value.trim(),search:$('search').checked,greet:$('greet').checked,night_dim:$('night_dim').checked,presence:$('presence').checked,morning:$('morning').checked,quiet:$('quiet').checked,rest:$('rest').checked,wake_word:$('wake_word').checked,language:$('language').value};
+async function save(){stash();const b={character:cfg.character,characters:chars.map(c=>({id:c.id,name:c.name,voice:c.voice,persona:c.persona})),city:$('city').value.trim(),lat:+$('lat').value,lon:+$('lon').value,idle_s:+$('idle_s').value,model:$('model').value.trim(),search:$('search').checked,search_provider:$('search_provider').value,greet:$('greet').checked,night_dim:$('night_dim').checked,presence:$('presence').checked,morning:$('morning').checked,quiet:$('quiet').checked,rest:$('rest').checked,wake_word:$('wake_word').checked,language:$('language').value};
   if($('api_key').value.trim())b.api_key=$('api_key').value.trim();
   if($('api_key_paid').value.trim())b.api_key_paid=$('api_key_paid').value.trim();
+  if($('search_api_key').value.trim())b.search_api_key=$('search_api_key').value.trim();
   if(dirty){b.notes=lists.notes;b.memory=lists.memory;b.hooks=hooks.filter(h=>h.name&&h.url)}
-  try{await post('/api/config',b);$('api_key').value='';$('api_key_paid').value='';dirty=false;msg('Đã lưu.','ok');load()}catch(e){msg('Không lưu được: '+e.message,'bad')}}
-async function say(t){try{await post('/api/say',{text:t});msg('Đã gửi.','ok')}catch(e){msg('Không gửi được.','bad')}}
+  try{await post('/api/config',b);$('api_key').value='';$('api_key_paid').value='';$('search_api_key').value='';dirty=false;msg('Saved.','ok');load()}catch(e){msg('Save failed: '+e.message,'bad')}}
+async function say(t){try{await post('/api/say',{text:t});msg('Sent.','ok')}catch(e){msg('Failed to send.','bad')}}
 async function live(k){try{await post('/api/config',{[k]:+$(k).value})}catch(e){}}
 function renderChat(log){const key=JSON.stringify(log);if(key===logKey||!log.length)return;logKey=key;const box=$('chat');box.textContent='';log.forEach(e=>box.append(el('p',e.text,e.role)));box.scrollTop=box.scrollHeight}
 async function status(){try{const s=await (await fetch('/api/status')).json();$('state').textContent=STATES[s.state]||s.state;$('dot').className='dot on';renderChat(s.log||[]);$('alarms').textContent=s.alarms||'';
   $('playing').hidden=!s.now_playing;$('playingTitle').textContent=s.now_playing||'';
-  const d=s.device||{};$('ver').textContent='Phiên bản '+(s.version||'?')+' · Wi-Fi '+((d.network||{}).ssid||'?')+' · Pin '+((d.battery||{}).level??'?')+'%'}catch(e){$('state').textContent='Mất kết nối với máy';$('dot').className='dot'}}
+  const d=s.device||{};$('ver').textContent='Version '+(s.version||'?')+' · Wi-Fi '+((d.network||{}).ssid||'?')+' · Battery '+((d.battery||{}).level??'?')+'%'}catch(e){$('state').textContent='Disconnected from device';$('dot').className='dot'}}
 
 $('stopBtn').onclick=()=>post('/api/action',{action:'stop'}).then(()=>setTimeout(status,800));
 $('sayForm').onsubmit=e=>{e.preventDefault();const t=$('sayText').value.trim();if(t){say(t);$('sayText').value=''}};
 $('save').onclick=save;
-$('talk').onclick=()=>post('/api/action',{action:'talk'}).catch(()=>msg('Không gửi được.','bad'));
-$('reboot').onclick=()=>{post('/api/action',{action:'reboot'}).then(()=>msg('Máy đang khởi động lại…','ok')).catch(()=>{})};
-$('resetChar').onclick=()=>{const c=cur();c.name=c.default_name;c.voice=c.default_voice;c.persona=c.default_persona;showChar();renderChars();msg('Bấm Lưu để xác nhận.')};
+$('talk').onclick=()=>post('/api/action',{action:'talk'}).catch(()=>msg('Failed to send.','bad'));
+$('reboot').onclick=()=>{post('/api/action',{action:'reboot'}).then(()=>msg('Device is rebooting…','ok')).catch(()=>{})};
+$('resetChar').onclick=()=>{const c=cur();c.name=c.default_name;c.voice=c.default_voice;c.persona=c.default_persona;showChar();renderChars();msg('Click Save to confirm reset.')};
 $('addHook').onclick=()=>{if(hooks.length<8){hooks.push({name:'',desc:'',url:''});dirty=true;renderHooks()}};
 $('cityPick').onchange=e=>{const c=CITIES[e.target.value];if(c){$('city').value=c[0];$('lat').value=c[1];$('lon').value=c[2]}};
 $('volume').oninput=()=>$('volV').textContent=$('volume').value;$('volume').onchange=()=>live('volume');
 $('brightness').oninput=()=>$('briV').textContent=$('brightness').value;$('brightness').onchange=()=>live('brightness');
 $('fw').onchange=()=>{$('ota').disabled=!$('fw').files.length};
-$('ota').onclick=async()=>{const f=$('fw').files[0];if(!f)return;$('ota').disabled=true;msg('Đang tải firmware lên, đừng tắt máy…');
-  try{const r=await fetch('/api/ota',{method:'POST',headers:{'X-Bap':'1','Content-Type':'application/octet-stream'},body:f});if(!r.ok)throw new Error(await r.text());msg('Đã cập nhật. Máy đang khởi động lại…','ok')}catch(e){msg('Cập nhật thất bại: '+e.message,'bad');$('ota').disabled=false}};
-async function loadWifi(){try{const w=await (await fetch('/api/wifi')).json();$('wifiNow').textContent=w.current?'Đang dùng: '+w.current+' · '+w.ip:'Chưa kết nối';
-  const ul=$('wifiList');ul.textContent='';w.saved.forEach((n,i)=>{const li=el('li');li.append(el('span',n+(n===w.current?' (đang dùng)':'')));
-    if(i>0){const up=el('button','Ưu tiên');up.type='button';up.onclick=()=>post('/api/wifi',{action:'prefer',index:i}).then(loadWifi).catch(e=>msg(e.message,'bad'));li.append(up)}
-    const rm=el('button','Xóa');rm.type='button';rm.onclick=()=>post('/api/wifi',{action:'remove',index:i}).then(()=>{msg('Đã xóa mạng '+n+'.','ok');loadWifi()}).catch(e=>msg(e.message,'bad'));li.append(rm);ul.append(li)})}catch(e){}}
+$('ota').onclick=async()=>{const f=$('fw').files[0];if(!f)return;$('ota').disabled=true;msg('Uploading firmware, do not power off…');
+  try{const r=await fetch('/api/ota',{method:'POST',headers:{'X-Bap':'1','Content-Type':'application/octet-stream'},body:f});if(!r.ok)throw new Error(await r.text());msg('Update complete. Device is rebooting…','ok')}catch(e){msg('Update failed: '+e.message,'bad');$('ota').disabled=false}};
+async function loadWifi(){try{const w=await (await fetch('/api/wifi')).json();$('wifiNow').textContent=w.current?'Connected: '+w.current+' · '+w.ip:'Not connected';
+  const ul=$('wifiList');ul.textContent='';w.saved.forEach((n,i)=>{const li=el('li');li.append(el('span',n+(n===w.current?' (active)':'')));
+    if(i>0){const up=el('button','Prioritize');up.type='button';up.onclick=()=>post('/api/wifi',{action:'prefer',index:i}).then(loadWifi).catch(e=>msg(e.message,'bad'));li.append(up)}
+    const rm=el('button','Delete');rm.type='button';rm.onclick=()=>post('/api/wifi',{action:'remove',index:i}).then(()=>{msg('Removed network '+n+'.','ok');loadWifi()}).catch(e=>msg(e.message,'bad'));li.append(rm);ul.append(li)})}catch(e){}}
 async function health(){
-  $('health').innerHTML='<small>Đang đo…</small>';
+  $('health').innerHTML='<small>Measuring…</small>';
   try{
     const p=await (await fetch('/api/perf')).json();
     const st=await (await fetch('/api/status')).json();
     const cpu=Object.entries(p.cpu_percent).filter(([k])=>!k.startsWith('IDLE'));
     const idle=(p.cpu_percent.IDLE0||0)+(p.cpu_percent.IDLE1||0);
-    const sig=p.rssi==null?'?':p.rssi>-55?'rất mạnh':p.rssi>-67?'tốt':p.rssi>-75?'trung bình':'yếu';
+    const sig=p.rssi==null?'?':p.rssi>-55?'excellent':p.rssi>-67?'good':p.rssi>-75?'fair':'weak';
     const h=Math.floor(p.uptime_s/3600),m=Math.floor(p.uptime_s%3600/60);
     const row=(k,v)=>`<div class="kv"><span>${k}</span><b>${v}</b></div>`;
-    $('health').innerHTML=row('Địa chỉ',`${st.host||'?'} · ${location.hostname}`)+row('Đã chạy',`${h} giờ ${m} phút`)+row('CPU rảnh',`${Math.round(idle)}%`)+
-      row('RAM trong chip trống',`${Math.round(p.free_internal/1024)} KB (thấp nhất ${Math.round(p.min_free_internal/1024)} KB)`)+
-      row('PSRAM trống',`${(p.free_psram/1048576).toFixed(1)} MB`)+row('Wi-Fi',`${sig} (${p.rssi} dBm)`)+
-      `<small>Việc đang chạy: ${cpu.slice(0,4).map(([k,v])=>k+' '+v+'%').join(', ')}</small>`;
-  }catch(e){$('health').innerHTML='<small>Không đo được.</small>'}
+    $('health').innerHTML=row('Address',`${st.host||'?'} · ${location.hostname}`)+row('Uptime',`${h}h ${m}m`)+row('CPU idle',`${Math.round(idle)}%`)+
+      row('Free internal RAM',`${Math.round(p.free_internal/1024)} KB (min ${Math.round(p.min_free_internal/1024)} KB)`)+
+      row('Free PSRAM',`${(p.free_psram/1048576).toFixed(1)} MB`)+row('Wi-Fi',`${sig} (${p.rssi} dBm)`)+
+      `<small>Active tasks: ${cpu.slice(0,4).map(([k,v])=>k+' '+v+'%').join(', ')}</small>`;
+  }catch(e){$('health').innerHTML='<small>Failed to measure.</small>'}
 }
 $('healthBtn').onclick=health;
 document.querySelectorAll('[data-tab]').forEach(b=>b.addEventListener('click',()=>{if(b.dataset.tab==='sys')health()}));
-$('pwSave').onclick=()=>{const p=$('webPw').value;if(p.length<4)return msg('Mật khẩu cần ít nhất 4 ký tự.','bad');post('/api/config',{web_password:p}).then(()=>{$('webPw').value='';msg('Đã đặt mật khẩu. Trình duyệt sẽ hỏi mật khẩu ở lần sau.','ok');setTimeout(()=>location.reload(),1500)}).catch(()=>msg('Không lưu được.','bad'))};
-$('pwClear').onclick=()=>post('/api/config',{web_password:''}).then(()=>{msg('Đã bỏ mật khẩu.','ok');$('pwNow').textContent='Chưa có mật khẩu: ai cùng mạng Wi-Fi cũng mở được trang này.'}).catch(()=>msg('Không lưu được.','bad'));
-$('wifiSetup').onclick=()=>post('/api/action',{action:'wifi_setup'}).then(()=>msg('Máy đang vào chế độ cài Wi-Fi. Hãy kết nối điện thoại vào mạng Bap-xxxx.','ok')).catch(()=>msg('Không gửi được.','bad'));
-$('wifiForm').onsubmit=e=>{e.preventDefault();const ssid=$('wifiSsid').value.trim();if(!ssid)return;post('/api/wifi',{action:'add',ssid,password:$('wifiPass').value}).then(()=>{$('wifiSsid').value='';$('wifiPass').value='';msg('Đã thêm mạng '+ssid+'.','ok');loadWifi()}).catch(e=>msg(e.message,'bad'))};
+$('pwSave').onclick=()=>{const p=$('webPw').value;if(p.length<4)return msg('Password must be at least 4 characters.','bad');post('/api/config',{web_password:p}).then(()=>{$('webPw').value='';msg('Password set. Your browser will prompt on next reload.','ok');setTimeout(()=>location.reload(),1500)}).catch(()=>msg('Save failed.','bad'))};
+$('pwClear').onclick=()=>post('/api/config',{web_password:''}).then(()=>{msg('Password removed.','ok');$('pwNow').textContent='No password set: anyone on the same Wi-Fi network can open this page.'}).catch(()=>msg('Save failed.','bad'));
+$('wifiSetup').onclick=()=>post('/api/action',{action:'wifi_setup'}).then(()=>msg('Entering Wi-Fi setup mode. Connect your phone to Bap-xxxx.','ok')).catch(()=>msg('Failed to send.','bad'));
+$('wifiForm').onsubmit=e=>{e.preventDefault();const ssid=$('wifiSsid').value.trim();if(!ssid)return;post('/api/wifi',{action:'add',ssid,password:$('wifiPass').value}).then(()=>{$('wifiSsid').value='';$('wifiPass').value='';msg('Added network '+ssid+'.','ok');loadWifi()}).catch(e=>msg(e.message,'bad'))};
 load();status();loadWifi();setInterval(status,2500);
 </script>
 </body>

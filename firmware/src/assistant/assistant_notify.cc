@@ -14,6 +14,7 @@
 #include "assistant.h"
 #include "board.h"
 #include "display/display.h"
+#include "sdkconfig.h"
 #include "text_fold.h"
 
 namespace assistant {
@@ -77,8 +78,13 @@ esp_err_t HandleNotify(httpd_req_t* req) {
         display->SetChatMessage("system", text.c_str());
     });
     if (!speak.empty()) {
+#if defined(CONFIG_BOARD_TYPE_WAVESHARE_ESP32_S3_TOUCH_LCD_3_49_V2)
+        Say("<sistem>Calculatorul utilizatorului a trimis o notificare: \"" + speak +
+            "\". Anunț-o pe scurt cu vocea ta, apoi apelează end_conversation.</sistem>");
+#else
         Say("<hệ thống>Máy tính của người dùng gửi thông báo: \"" + speak +
             "\". Hãy báo lại ngắn gọn bằng giọng của bạn rồi gọi end_conversation.</hệ thống>");
+#endif
     }
     return httpd_resp_sendstr(req, "{\"ok\":true}");
 }

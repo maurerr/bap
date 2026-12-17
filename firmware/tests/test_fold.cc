@@ -16,6 +16,8 @@ int main() {
         {"Chúng ta của hiện tại.mp3", "chung ta cua hien tai.mp3"},
         {"Nhạc/Trịnh Công Sơn/Diễm xưa.mp3", "nhac/trinh cong son/diem xua.mp3"},
         {"Ỷ Thiên Đồ Long Ký", "y thien do long ky"},
+        {"București — Întâlnire cu Ștefan și Țăndărei", "bucuresti ? intalnire cu stefan si tandarei"},
+        {"Timișoara, Braşov, Constanţa, Iași", "timisoara, brasov, constanta, iasi"},
         {"", ""},
     };
     int failed = 0;

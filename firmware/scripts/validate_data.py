@@ -31,7 +31,7 @@ NVS_OVERRIDE_LIMIT = 3900  # SaveCharacterOverride() drops overrides at or above
 TOOLS_SOURCE = FIRMWARE / "src" / "assistant" / "assistant_tools.cc"
 # Tool names are English ("group.action"); Gemini function names allow [A-Za-z0-9_.-], max 64.
 TOOL_NAME_RE = re.compile(r"^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$")
-TOOL_GROUPS = ("vn", "alarm", "timer", "notes", "memory", "music", "radio", "sports", "app",
+TOOL_GROUPS = ("vn", "ro", "web", "alarm", "timer", "notes", "memory", "music", "radio", "sports", "app",
                "character", "system", "extension")
 TOOL_REF_RE = re.compile(r"\b(?:%s)\.[a-z_]+\b" % "|".join(TOOL_GROUPS))
 

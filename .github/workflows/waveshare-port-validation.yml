@@ -72,6 +72,10 @@ jobs:
           git -C vendor/xiaozhi-esp32 diff --check
           grep -q 'Axs15231bTouchTracker' \
             vendor/xiaozhi-esp32/main/boards/waveshare/esp32-s3-touch-lcd-3.49-v2/waveshare-s3-touch-lcd-3.49-v2.cc
+          grep -q 'boot_button_(BOOT_BUTTON_GPIO, false, 1000)' \
+            vendor/xiaozhi-esp32/main/boards/waveshare/esp32-s3-touch-lcd-3.49-v2/waveshare-s3-touch-lcd-3.49-v2.cc
+          grep -q 'assistant::MenuClose()' \
+            vendor/xiaozhi-esp32/main/boards/waveshare/esp32-s3-touch-lcd-3.49-v2/waveshare-s3-touch-lcd-3.49-v2.cc
           grep -q 'scl_wait_us = 200000' \
             vendor/xiaozhi-esp32/main/boards/waveshare/esp32-s3-touch-lcd-3.49-v2/waveshare-s3-touch-lcd-3.49-v2.cc
           ! grep -q 'esp_lcd_panel_disp_on_off' \
@@ -79,6 +83,8 @@ jobs:
           grep -q 'task_stack = 12 \* 1024' \
             vendor/xiaozhi-esp32/main/boards/waveshare/esp32-s3-touch-lcd-3.49-v2/custom_lcd_display.cc
           grep -q 'timer_period_ms = 5' \
+            vendor/xiaozhi-esp32/main/boards/waveshare/esp32-s3-touch-lcd-3.49-v2/custom_lcd_display.cc
+          grep -q 'line \* 6 + 10' \
             vendor/xiaozhi-esp32/main/boards/waveshare/esp32-s3-touch-lcd-3.49-v2/custom_lcd_display.cc
           grep -q 'void CustomLcdDisplay::SetupUI()' \
             vendor/xiaozhi-esp32/main/boards/waveshare/esp32-s3-touch-lcd-3.49-v2/custom_lcd_display.cc

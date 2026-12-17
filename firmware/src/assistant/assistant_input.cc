@@ -25,6 +25,7 @@
 #include "board.h"
 #include "boards/common/backlight.h"
 #include "display/display.h"
+#include "sdkconfig.h"
 
 namespace assistant {
 namespace {
@@ -114,8 +115,13 @@ bool OnWheelClick() {
     auto apps = Apps();
     if (g_app_index < (int)apps.size()) {
         auto& a = apps[g_app_index];
+#if defined(CONFIG_BOARD_TYPE_WAVESHARE_ESP32_S3_TOUCH_LCD_3_49_V2)
+        Say("<sistem>Utilizatorul tocmai a deschis aplicația \"" + a.title + "\". " + a.prompt +
+            "</sistem>");
+#else
         Say("<hệ thống>Người dùng vừa mở ứng dụng \"" + a.title + "\". " + a.prompt +
             "</hệ thống>");
+#endif
     }
     return true;
 }
@@ -384,8 +390,14 @@ static bool MorningBriefing() {
     for (auto& a : Apps()) {
         if (a.id != "morning_news")
             continue;
+#if defined(CONFIG_BOARD_TYPE_WAVESHARE_ESP32_S3_TOUCH_LCD_3_49_V2)
+        Say("<sistem>Utilizatorul a apărut pentru prima dată în această dimineață în fața "
+            "dispozitivului. " +
+            a.prompt + "</sistem>");
+#else
         Say("<hệ thống>Người dùng vừa xuất hiện trước máy lần đầu trong buổi sáng hôm nay. " +
             a.prompt + "</hệ thống>");
+#endif
         return true;
     }
     return false;

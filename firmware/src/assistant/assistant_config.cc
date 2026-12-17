@@ -57,7 +57,7 @@ Config LoadConfig() {
     c.character = s.GetString("character", Str(Builtin(), "default_character"));
 #if defined(CONFIG_BOARD_TYPE_WAVESHARE_ESP32_S3_TOUCH_LCD_3_49_V2)
     // Romanian port default; the user can change city/coordinates in the settings page.
-    c.city = s.GetString("city", "Bucharest");
+    c.city = s.GetString("city", "București");
     c.lat = atof(s.GetString("lat", "44.4268").c_str());
     c.lon = atof(s.GetString("lon", "26.1025").c_str());
 #else
@@ -78,6 +78,8 @@ Config LoadConfig() {
 #define CONFIG_BAP_DEFAULT_LANGUAGE "vi"
 #endif
     c.language = s.GetString("language", CONFIG_BAP_DEFAULT_LANGUAGE);
+    c.search_provider = s.GetString("search_prov", "auto");
+    c.search_api_key = s.GetString("search_key", "");
     return c;
 }
 
@@ -104,6 +106,8 @@ void SaveConfig(const Config& c) {
         s.SetBool("rest", c.rest);
         s.SetBool("wake_word", c.wake_word);
         s.SetString("language", c.language);
+        s.SetString("search_prov", c.search_provider);
+        s.SetString("search_key", c.search_api_key);
         std::lock_guard<std::mutex> lock(g_language_mutex);
         language_changed = g_language != c.language;
         g_language = c.language;
@@ -241,13 +245,21 @@ std::string SystemPrompt() {
     auto c = ActiveCharacter();
     std::string prompt = c.persona;
     if (c.name != c.default_name && c.persona == c.default_persona) {
+#if defined(CONFIG_BOARD_TYPE_WAVESHARE_ESP32_S3_TOUCH_LCD_3_49_V2)
+        prompt += " Numele tău acum este " + c.name + ", prezintă-te cu acest nume.";
+#else
         prompt += " Tên của bạn bây giờ là " + c.name + ", hãy xưng bằng tên này.";
+#endif
     }
     prompt += "\n" + Str(Builtin(), "common_rules");
     std::string apps;
     for (auto& a : Apps())
         apps += (apps.empty() ? "" : ", ") + a.id + " (" + a.title + ")";
+#if defined(CONFIG_BOARD_TYPE_WAVESHARE_ESP32_S3_TOUCH_LCD_3_49_V2)
+    prompt += "\nAplicații disponibile (deschide cu app.open): " + apps + ".";
+#else
     prompt += "\nCác ứng dụng có thể mở: " + apps + ".";
+#endif
     auto lang = LoadConfig().language;
     for (auto& l : Languages()) {
         if (l.id == lang && !l.prompt.empty())

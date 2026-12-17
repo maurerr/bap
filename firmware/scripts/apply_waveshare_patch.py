@@ -211,6 +211,11 @@ private:
             if (assistant::ScreenIsOff()) {
                 assistant::NoteActivity();
             }
+            // Single press (< 1 s) while in the menu or keyboard returns straight to the home screen.
+            if (assistant::MenuIsOpen() || assistant::KeyboardIsOpen()) {
+                Application::GetInstance().Schedule([]() { assistant::MenuClose(); });
+                return;
+            }
 #endif
             auto& app = Application::GetInstance();
             if (app.GetDeviceState() == kDeviceStateStarting) {
@@ -220,6 +225,10 @@ private:
             app.ToggleChatState();
         });
 '''
+    ),
+    (
+        '        boot_button_(BOOT_BUTTON_GPIO),\n',
+        '        boot_button_(BOOT_BUTTON_GPIO, false, 1000),  // single press max 1 s\n'
     ),
     (
         '''        pwr_button_.OnLongPress([this]() {
@@ -580,8 +589,8 @@ LV_FONT_DECLARE(font_chat_24);
         lv_obj_align(notification_label_, LV_ALIGN_CENTER, 0, 0);
     }
 
-    // Three wrapped subtitle lines (+ line spacing) at the bottom of the 172x640 portrait panel.
-    const int subtitle_h = line * 3 + 6;
+    // Six wrapped subtitle lines (+ line spacing) at the bottom of the 172x640 portrait panel.
+    const int subtitle_h = line * 6 + 10;
     if (bottom_bar_ != nullptr) {
         lv_obj_set_style_bg_opa(bottom_bar_, LV_OPA_TRANSP, 0);
         lv_obj_set_style_border_width(bottom_bar_, 0, 0);

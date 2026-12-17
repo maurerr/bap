@@ -24,6 +24,7 @@
 #include "assistant.h"
 #include "assistant_menu.h"
 #include "assistant_config.h"
+#include "sdkconfig.h"
 #include "settings.h"
 #include "assistant_face.h"
 #include "assistant_sd.h"
@@ -35,8 +36,11 @@
 #include "mcp_server.h"
 #include "protocols/gemini_live_protocol.h"
 #include "protocols/ticket_ssl.h"
+#include "ro_orthodox.h"
+#include "ro_parsers.h"
 #include "text_fold.h"
 #include "vn_lunar.h"
+#include "web_search.h"
 
 #define TAG "AssistantTools"
 
@@ -74,27 +78,129 @@ std::expected<std::string, std::string> HttpGet(const std::string& url) {
     for (int attempt = 0; attempt < 2; ++attempt) {
         if (attempt > 0)
             vTaskDelay(pdMS_TO_TICKS(500));  // one retry: Wi-Fi settling or a slow server
-        auto http = FastNetwork()->CreateHttp(2);
-        http->SetTimeout(8000);
-        http->SetHeader("User-Agent", "Mozilla/5.0 (Bap assistant)");
-        if (!http->Open("GET", url)) {
-            error = "Không kết nối được máy chủ";
-            continue;
-        }
-        auto status = http->GetStatusCode();
-        if (status && *status == 200) {
-            std::string body = http->ReadAll();
+        std::string current = url;
+        bool stop_retry = false;
+        for (int hops = 0; hops < 3; ++hops) {
+            auto http = FastNetwork()->CreateHttp(2);
+            http->SetTimeout(10000);
+            http->SetHeader("User-Agent", "Mozilla/5.0 (Bap assistant)");
+            if (auto opened = http->Open("GET", current); !opened) {
+                ESP_LOGW(TAG, "HttpGet open failed (%s): %s", current.c_str(),
+                         opened.error().ToString().c_str());
+#if defined(CONFIG_BOARD_TYPE_WAVESHARE_ESP32_S3_TOUCH_LCD_3_49_V2)
+                error = "Nu m-am putut conecta la server";
+#else
+                error = "Không kết nối được máy chủ";
+#endif
+                break;
+            }
+            auto status = http->GetStatusCode();
+            if (status && *status == 200) {
+                std::string body = http->ReadAll();
+                http->Close();
+                if (!body.empty())
+                    return body;
+                ESP_LOGW(TAG, "HttpGet empty body (%s)", current.c_str());
+#if defined(CONFIG_BOARD_TYPE_WAVESHARE_ESP32_S3_TOUCH_LCD_3_49_V2)
+                error = "Răspuns gol de la server";
+#else
+                error = "Máy chủ trả về lỗi";
+#endif
+                break;
+            }
+            if (status && (*status == 301 || *status == 302 || *status == 307 || *status == 308)) {
+                std::string loc = http->GetResponseHeader("Location");
+                http->Close();
+                if (!loc.empty() && (loc.rfind("http://", 0) == 0 || loc.rfind("https://", 0) == 0)) {
+                    current = std::move(loc);
+                    continue;
+                }
+            }
             http->Close();
-            return body;
+            ESP_LOGW(TAG, "HttpGet status %d (%s)", status ? *status : -1, current.c_str());
+#if defined(CONFIG_BOARD_TYPE_WAVESHARE_ESP32_S3_TOUCH_LCD_3_49_V2)
+            error = "Serverul a returnat o eroare";
+#else
+            error = "Máy chủ trả về lỗi";
+#endif
+            if (status && *status < 500)
+                stop_retry = true;  // the server gave a clear answer: asking again will not change it
+            break;
         }
-        http->Close();
-        error = "Máy chủ trả về lỗi";
-        if (status && *status < 500)
-            break;  // the server gave a clear answer: asking again will not change it
+        if (stop_retry)
+            break;
     }
     return std::unexpected(error);
 }
 
+#if defined(CONFIG_BOARD_TYPE_WAVESHARE_ESP32_S3_TOUCH_LCD_3_49_V2)
+// Bounded GET with optional extra auth/accept header (avoids reading 180+ KB feeds in full).
+std::expected<std::string, std::string> HttpGetBounded(const std::string& url, size_t max_bytes,
+                                                       const char* hdr_name = nullptr,
+                                                       const std::string& hdr_val = "") {
+    auto http = FastNetwork()->CreateHttp(2);
+    http->SetTimeout(10000);
+    http->SetHeader("User-Agent", "Mozilla/5.0 (Bap assistant)");
+    http->SetHeader("Accept", "application/json, application/xml, text/xml, */*");
+    if (hdr_name != nullptr && !hdr_val.empty())
+        http->SetHeader(hdr_name, hdr_val);
+    if (auto opened = http->Open("GET", url); !opened) {
+        ESP_LOGW(TAG, "HttpGetBounded open failed (%s): %s", url.c_str(),
+                 opened.error().ToString().c_str());
+        return std::unexpected("Nu m-am putut conecta la server");
+    }
+    auto status = http->GetStatusCode();
+    if (!status || *status != 200) {
+        int code = status ? *status : -1;
+        http->Close();
+        ESP_LOGW(TAG, "HttpGetBounded status %d (%s)", code, url.c_str());
+        return std::unexpected("Serverul a returnat codul " + std::to_string(code));
+    }
+    std::string body;
+    std::string chunk(1024, '\0');
+    while (body.size() < max_bytes) {
+        size_t want = std::min(chunk.size(), max_bytes - body.size());
+        auto n = http->Read(chunk.data(), want);
+        if (!n || *n <= 0)
+            break;
+        body.append(chunk.data(), static_cast<size_t>(*n));
+    }
+    http->Close();
+    if (body.empty())
+        return std::unexpected("Răspuns gol de la server");
+    return body;
+}
+
+std::expected<std::string, std::string> HttpPostJson(const std::string& url,
+                                                     const std::string& json_body,
+                                                     const char* auth_hdr = nullptr,
+                                                     const std::string& auth_val = "") {
+    auto http = FastNetwork()->CreateHttp(2);
+    http->SetTimeout(12000);
+    http->SetHeader("User-Agent", "Mozilla/5.0 (Bap assistant)");
+    http->SetHeader("Content-Type", "application/json");
+    http->SetHeader("Accept", "application/json");
+    if (auth_hdr != nullptr && !auth_val.empty())
+        http->SetHeader(auth_hdr, auth_val);
+    http->SetContent(std::string(json_body));
+    if (auto opened = http->Open("POST", url); !opened) {
+        ESP_LOGW(TAG, "HttpPostJson open failed (%s): %s", url.c_str(),
+                 opened.error().ToString().c_str());
+        return std::unexpected("Nu m-am putut conecta la serviciul de căutare");
+    }
+    auto status = http->GetStatusCode();
+    std::string reply = http->ReadAll();
+    http->Close();
+    if (!status || *status != 200) {
+        int code = status ? *status : -1;
+        ESP_LOGW(TAG, "HttpPostJson status %d (%s)", code, url.c_str());
+        return std::unexpected("Serviciul de căutare a returnat eroarea " + std::to_string(code));
+    }
+    return reply;
+}
+#endif  // CONFIG_BOARD_TYPE_WAVESHARE_ESP32_S3_TOUCH_LCD_3_49_V2
+
+#if !defined(CONFIG_BOARD_TYPE_WAVESHARE_ESP32_S3_TOUCH_LCD_3_49_V2)
 struct ZingJob {
     std::string id, url, title;
 };
@@ -133,6 +239,7 @@ void QueueZingPlay(const std::string& id, const std::string& url, const std::str
     if (xQueueSend(queue, &job, 0) != pdTRUE)
         delete job;
 }
+#endif  // !CONFIG_BOARD_TYPE_WAVESHARE_ESP32_S3_TOUCH_LCD_3_49_V2
 
 std::string UrlEncode(const std::string& s) {
     static const char* hex = "0123456789ABCDEF";
@@ -166,8 +273,13 @@ std::expected<std::optional<GeoPlace>, std::string> FindPlace(const std::string&
             if (g.query == query)
                 return g;
     }
+#if defined(CONFIG_BOARD_TYPE_WAVESHARE_ESP32_S3_TOUCH_LCD_3_49_V2)
+    auto geo = HttpGet("http://geocoding-api.open-meteo.com/v1/search?count=1&language=ro&name=" +
+                       UrlEncode(query));
+#else
     auto geo = HttpGet("http://geocoding-api.open-meteo.com/v1/search?count=1&language=vi&name=" +
                        UrlEncode(query));
+#endif
     if (!geo)
         return std::unexpected(geo.error());
     cJSON* root = cJSON_Parse(geo->c_str());
@@ -188,6 +300,7 @@ std::expected<std::optional<GeoPlace>, std::string> FindPlace(const std::string&
     return place;
 }
 
+#if !defined(CONFIG_BOARD_TYPE_WAVESHARE_ESP32_S3_TOUCH_LCD_3_49_V2)
 std::string Between(const std::string& s, const char* a, const char* b, size_t from, size_t* end) {
     size_t i = s.find(a, from);
     if (i == std::string::npos)
@@ -218,6 +331,7 @@ std::string CleanXmlText(std::string t) {
     size_t b = t.find_last_not_of(" \n\r\t");
     return a == std::string::npos ? "" : t.substr(a, b - a + 1);
 }
+#endif  // !CONFIG_BOARD_TYPE_WAVESHARE_ESP32_S3_TOUCH_LCD_3_49_V2
 
 bool Now(struct tm* out, time_t* epoch = nullptr) {
     time_t now = time(nullptr);
@@ -230,6 +344,39 @@ bool Now(struct tm* out, time_t* epoch = nullptr) {
 }
 
 const char* WeatherText(int code) {
+#if defined(CONFIG_BOARD_TYPE_WAVESHARE_ESP32_S3_TOUCH_LCD_3_49_V2)
+    switch (code) {
+        case 0: return "cer senin";
+        case 1: return "predominant senin";
+        case 2: return "parțial noros";
+        case 3: return "noros";
+        case 45:
+        case 48: return "ceață";
+        case 51:
+        case 53:
+        case 55: return "burniță";
+        case 56:
+        case 57: return "burniță cu polei";
+        case 61: return "ploaie ușoară";
+        case 63: return "ploaie moderată";
+        case 65: return "ploaie torențială";
+        case 66:
+        case 67: return "ploaie înghețată";
+        case 71: return "ninsoare ușoară";
+        case 73: return "ninsoare moderată";
+        case 75: return "ninsoare abundentă";
+        case 77: return "fulguială";
+        case 80:
+        case 81: return "averse de ploaie";
+        case 82: return "averse puternice";
+        case 85:
+        case 86: return "averse de ninsoare";
+        case 95:
+        case 96:
+        case 99: return "furtună cu descărcări electrice";
+        default: return "vreme necunoscută";
+    }
+#else
     switch (code) {
         case 0:
             return "trời quang";
@@ -264,6 +411,7 @@ const char* WeatherText(int code) {
         default:
             return "thời tiết không rõ";
     }
+#endif
 }
 
 // ---------- JSON string lists in NVS ----------
@@ -345,7 +493,11 @@ void LoadAlarms() {
 std::string DescribeAlarms() {
     std::lock_guard<std::mutex> lock(g_alarm_mutex);
     if (g_alarms.empty())
+#if defined(CONFIG_BOARD_TYPE_WAVESHARE_ESP32_S3_TOUCH_LCD_3_49_V2)
+        return "Nu există cronometre sau alarme active.";
+#else
         return "Không có hẹn giờ hay báo thức nào.";
+#endif
     std::string out;
     time_t now = time(nullptr);
     for (auto& a : g_alarms) {
@@ -353,9 +505,15 @@ std::string DescribeAlarms() {
         localtime_r(&a.at, &t);
         char buf[160];
         long left = (long)(a.at - now);
+#if defined(CONFIG_BOARD_TYPE_WAVESHARE_ESP32_S3_TOUCH_LCD_3_49_V2)
+        snprintf(buf, sizeof(buf), "#%d: %02d:%02d%s, mai sunt %ld min %ld sec, mesaj: %s\n", a.id,
+                 t.tm_hour, t.tm_min, a.daily ? " zilnic" : "", left / 60, left % 60,
+                 a.label.empty() ? "(fără)" : a.label.c_str());
+#else
         snprintf(buf, sizeof(buf), "#%d: %02d:%02d%s, còn %ld phút %ld giây, nội dung: %s\n", a.id,
                  t.tm_hour, t.tm_min, a.daily ? " hằng ngày" : "", left / 60, left % 60,
                  a.label.empty() ? "(không)" : a.label.c_str());
+#endif
         out += buf;
     }
     return out;
@@ -538,10 +696,17 @@ void SchedulerTask(void*) {
             auto& app = Application::GetInstance();
             app.PlaySound(Lang::Sounds::OGG_VIBRATION);
             vTaskDelay(pdMS_TO_TICKS(1200));
+#if defined(CONFIG_BOARD_TYPE_WAVESHARE_ESP32_S3_TOUCH_LCD_3_49_V2)
+            Say("<sistem>A sunat alarma" + (a.label.empty() ? std::string("") : ": " + a.label) +
+                ". Anunță utilizatorul pe scurt și prietenos. Dacă mesajul este o cerere (de "
+                "exemplu vremea sau știrile), execut-o direct cu instrumentele disponibile."
+                "</sistem>");
+#else
             Say("<hệ thống>Đã đến giờ hẹn" + (a.label.empty() ? std::string("") : ": " + a.label) +
                 ". Hãy báo cho người dùng một cách dễ thương. Nếu nội dung là một yêu cầu (ví dụ "
                 "đọc thời "
                 "tiết, đọc tin, xem lịch âm) thì thực hiện luôn bằng công cụ.</hệ thống>");
+#endif
         }
     }
 }
@@ -600,11 +765,21 @@ std::string IdleLine() {
         return "";
     static const char* wd[] = {"Chủ nhật", "Thứ hai", "Thứ ba", "Thứ tư",
                                "Thứ năm",  "Thứ sáu", "Thứ bảy"};
-    auto l = vn_lunar::FromSolar(t.tm_mday, t.tm_mon + 1, t.tm_year + 1900);
     std::string solar =
         FillTemplate(Localize("{w} {d}/{m}"), {{"w", Localize(wd[t.tm_wday])},
                                                {"d", std::to_string(t.tm_mday)},
                                                {"m", std::to_string(t.tm_mon + 1)}});
+#if defined(CONFIG_BOARD_TYPE_WAVESHARE_ESP32_S3_TOUCH_LCD_3_49_V2)
+    // Orthodox calendar status (feast / red-cross saint / fasting period), falling back to fixed
+    // Romanian national holidays or the configured city on ordinary non-fasting days.
+    std::string second = ro_orthodox::IdleStatus(t.tm_mday, t.tm_mon + 1, t.tm_year + 1900);
+    if (second.empty()) {
+        const char* holiday = ro::FixedHoliday(t.tm_mday, t.tm_mon + 1);
+        second = holiday != nullptr ? std::string(holiday) : LoadConfig().city;
+    }
+    return second.empty() ? solar : (solar + "\n" + second);
+#else
+    auto l = vn_lunar::FromSolar(t.tm_mday, t.tm_mon + 1, t.tm_year + 1900);
     const char* festival = vn_lunar::Festival(l);
     const char* lunar_template = festival != nullptr ? festival
                                  : l.day == 1        ? "Mùng một tháng {lm} âm lịch"
@@ -613,6 +788,7 @@ std::string IdleLine() {
     std::string lunar = FillTemplate(
         Localize(lunar_template), {{"ld", std::to_string(l.day)}, {"lm", std::to_string(l.month)}});
     return solar + "\n" + lunar;
+#endif
 }
 
 std::string AlarmsText() { return DescribeAlarms(); }
@@ -718,6 +894,180 @@ void RegisterTools() {
     registered = true;
     auto& mcp = McpServer::GetInstance();
 
+#if defined(CONFIG_BOARD_TYPE_WAVESHARE_ESP32_S3_TOUCH_LCD_3_49_V2)
+    mcp.AddTool(
+        "ro.orthodox_calendar",
+        "Calendarul ortodox român (BOR): sfinții zilei, sărbători cu cruce roșie, posturi, "
+        "dezlegare la pește sau harți. Lasă day/month/year 0 pentru ziua de azi. Folosește când "
+        "utilizatorul întreabă ce sărbătoare e azi, cine e sfântul zilei, dacă e cruce roșie sau "
+        "dacă e zi de post.",
+        PropertyList({Property("day", kPropertyTypeInteger, 0, 0, 31),
+                      Property("month", kPropertyTypeInteger, 0, 0, 12),
+                      Property("year", kPropertyTypeInteger, 0, 0, 2100)}),
+        [](const PropertyList& p) -> ToolResult {
+            struct tm t{};
+            bool has_now = Now(&t);
+            int d = p["day"].value<int>(), m = p["month"].value<int>(), y = p["year"].value<int>();
+            if (d == 0 || m == 0) {
+                if (!has_now)
+                    return std::string("Ceasul nu este încă sincronizat.");
+                d = t.tm_mday;
+                m = t.tm_mon + 1;
+                y = t.tm_year + 1900;
+            } else if (y == 0) {
+                y = has_now ? t.tm_year + 1900 : 2026;
+            }
+            if (!ro_orthodox::IsValidDate(d, m, y))
+                return "Data " + std::to_string(d) + "/" + std::to_string(m) + "/" +
+                       std::to_string(y) + " nu este validă.";
+
+            auto off = ro_orthodox::LookupDay(d, m, y);
+            ro_orthodox::DoxologiaDay live;
+            if (y >= 2020 && y <= 2035) {
+                char url[96];
+                snprintf(url, sizeof(url), "https://doxologia.ro/calendar-ortodox/%04d%02d", y, m);
+                auto body = HttpGet(url);
+                if (body)
+                    live = ro_orthodox::ParseDoxologiaDay(*body, d);
+            }
+
+            const bool red = off.red_cross || live.red_cross;
+            std::string out = "Calendar ortodox — " +
+                              ro_orthodox::FormatDateRo({d, m, y}) +
+                              (red ? " (sărbătoare cu cruce roșie)" : "") + ":\n";
+            if (live.ok) {
+                if (!live.main_feast.empty())
+                    out += "Sărbătoare: " + live.main_feast + ".\n";
+                if (!live.saints.empty())
+                    out += "Sfinții zilei: " + live.saints + ".\n";
+                if (!live.info.empty())
+                    out += "Rânduială: " + live.info + ".\n";
+            } else if (!off.feast.empty()) {
+                out += "Sărbătoare / Sfânt: " + off.feast + ".\n";
+            }
+            if (live.fish) {
+                out += "Post / dezlegare: Dezlegare la pește";
+                if (!off.fasting.empty() &&
+                    off.fasting.find("dezlegare la pește") == std::string::npos)
+                    out += " (" + off.fasting + ")";
+                out += ".\n";
+            } else if (!off.fasting.empty()) {
+                out += "Post / rânduială: " + off.fasting + ".\n";
+            } else {
+                out += "Post: Nu este zi de post (zi de dulce).\n";
+            }
+            return out;
+        });
+
+    mcp.AddTool(
+        "ro.orthodox_feast",
+        "Calculează data sărbătorilor ortodoxe și a posturilor pentru un an (Paște, Florii, "
+        "Vinerea Mare, Înălțarea Domnului, Rusalii, Postul Paștelui, Postul Sf. Petru și Pavel, "
+        "Postul Sf. Marii, Postul Crăciunului, Bobotează, Sf. Gheorghe, Sf. Andrei, Sf. Nicolae). "
+        "feast: paste, florii, vinerea_mare, inaltare, rusalii, postul_pastelui, postul_craciunului, "
+        "postul_petru_pavel, postul_sf_marii, all (implicit). Lasă year=0 pentru anul curent.",
+        PropertyList({Property("feast", kPropertyTypeString, std::string("all")),
+                      Property("year", kPropertyTypeInteger, 0, 0, 2100)}),
+        [](const PropertyList& p) -> ReturnValue {
+            int y = p["year"].value<int>();
+            if (y == 0) {
+                struct tm t{};
+                y = Now(&t) ? (t.tm_year + 1900) : 2026;
+            }
+            if (y < 1600 || y > 2500)
+                return std::string("Anul trebuie să fie între 1600 și 2500.");
+            return ro_orthodox::FormatYearFeasts(y, p["feast"].value<std::string>());
+        });
+
+    mcp.AddTool(
+        "web.search",
+        "Caută pe internet informații actuale, fapte, prețuri, persoane, evenimente sau răspunsuri "
+        "care nu sunt acoperite de celelalte instrumente. query: termenii de căutare (scurt, clar); "
+        "topic: general (implicit) sau news (pentru știri recente).",
+        PropertyList({Property("query", kPropertyTypeString),
+                      Property("topic", kPropertyTypeString, std::string("general"))}),
+        [](const PropertyList& p) -> ToolResult {
+            std::string query = p["query"].value<std::string>();
+            if (query.empty())
+                return std::unexpected("Lipsește termenul de căutare");
+            std::string topic = Fold(p["topic"].value<std::string>());
+            bool is_news = topic == "news" || topic == "stiri";
+
+            auto cfg = LoadConfig();
+            std::string prov = web_search::ResolveProvider(cfg.search_provider, cfg.search_api_key);
+            std::string q_esc = web_search::EscapeJson(query);
+
+            if (prov == "tavily") {
+                std::string payload = std::string("{\"query\":\"") + q_esc + "\",\"topic\":\"" +
+                                      (is_news ? "news" : "general") +
+                                      "\",\"search_depth\":\"basic\",\"include_answer\":true,"
+                                      "\"max_results\":4}";
+                auto body = HttpPostJson("https://api.tavily.com/search", payload, "Authorization",
+                                         "Bearer " + cfg.search_api_key);
+                if (body) {
+                    std::string out = web_search::ParseTavilyJson(*body);
+                    if (!out.empty())
+                        return "Rezultate căutare web (Tavily):\n" + out;
+                }
+            } else if (prov == "serper") {
+                std::string payload = std::string("{\"q\":\"") + q_esc +
+                                      "\",\"gl\":\"ro\",\"hl\":\"ro\",\"num\":4}";
+                std::string endpoint =
+                    is_news ? "https://google.serper.dev/news" : "https://google.serper.dev/search";
+                auto body = HttpPostJson(endpoint, payload, "X-API-KEY", cfg.search_api_key);
+                if (body) {
+                    std::string out = web_search::ParseSerperJson(*body);
+                    if (!out.empty())
+                        return "Rezultate căutare web (Google/Serper):\n" + out;
+                }
+            } else if (prov == "brave") {
+                std::string url = "https://api.search.brave.com/res/v1/web/search?q=" +
+                                  UrlEncode(query) + "&count=4";
+                auto body =
+                    HttpGetBounded(url, 32768, "X-Subscription-Token", cfg.search_api_key);
+                if (body) {
+                    std::string out = web_search::ParseBraveJson(*body);
+                    if (!out.empty())
+                        return "Rezultate căutare web (Brave):\n" + out;
+                }
+            }
+
+            // Keyless fallback (works with no API key): Wikipedia RO -> EN + Google News RSS.
+            std::string enc = UrlEncode(query);
+            std::string out;
+            if (!is_news) {
+                for (const char* lang : {"ro", "en"}) {
+                    std::string url =
+                        std::string("https://") + lang +
+                        ".wikipedia.org/w/api.php?action=query&list=search&srsearch=" + enc +
+                        "&srlimit=3&format=json&utf8=1";
+                    auto body = HttpGetBounded(url, 16384);
+                    if (body) {
+                        std::string wiki = web_search::ParseWikipediaSearchJson(*body);
+                        if (!wiki.empty()) {
+                            out += std::string("Wikipedia (") + lang + "):\n" + wiki;
+                            break;
+                        }
+                    }
+                }
+            }
+            if (is_news || out.empty()) {
+                std::string url = "https://news.google.com/rss/search?q=" + enc +
+                                  "&hl=ro&gl=RO&ceid=RO:ro";
+                auto body = HttpGetBounded(url, 28672);
+                if (body) {
+                    std::string news = ro::ParseRssHeadlines(*body, 5);
+                    if (!news.empty())
+                        out += "Știri Google:\n" + news;
+                }
+            }
+            if (out.empty())
+                return std::string("Nu am găsit rezultate pentru \"" + query +
+                                   "\". Poți adăuga o cheie gratuită Tavily, Serper sau Brave în "
+                                   "Setări -> Web Search pentru căutare web completă.");
+            return out;
+        });
+#else
     mcp.AddTool(
         "vn.lunar_date",
         "Tra lịch âm (âm lịch Việt Nam): đổi ngày dương sang ngày âm, can chi, ngày lễ âm lịch. "
@@ -784,11 +1134,17 @@ void RegisterTools() {
                      vn_lunar::YearName(y).c_str(), wd[jd % 7], s.day, s.month, s.year);
             return std::string(buf);
         });
+#endif  // CONFIG_BOARD_TYPE_WAVESHARE_ESP32_S3_TOUCH_LCD_3_49_V2
 
     mcp.AddTool(
         "vn.weather",
+#if defined(CONFIG_BOARD_TYPE_WAVESHARE_ESP32_S3_TOUCH_LCD_3_49_V2)
+        "Vremea curentă și prognoza pe 3 zile din România sau oriunde în lume. Lasă place gol "
+        "pentru orașul curent al utilizatorului.",
+#else
         "Xem thời tiết hiện tại và dự báo 3 ngày tại Việt Nam hoặc bất kỳ đâu. Bỏ trống địa điểm "
         "để xem nơi người dùng đang ở.",
+#endif
         PropertyList({Property("place", kPropertyTypeString, std::string(""))}),
         [](const PropertyList& p) -> ToolResult {
             auto cfg = LoadConfig();
@@ -800,7 +1156,11 @@ void RegisterTools() {
                 if (!found)
                     return std::unexpected(found.error());
                 if (!*found)
+#if defined(CONFIG_BOARD_TYPE_WAVESHARE_ESP32_S3_TOUCH_LCD_3_49_V2)
+                    return std::string("Nu am găsit localitatea " + place);
+#else
                     return std::string("Không tìm thấy địa điểm " + place);
+#endif
                 name = (*found)->name;
                 lat = (*found)->lat;
                 lon = (*found)->lon;
@@ -823,13 +1183,36 @@ void RegisterTools() {
             cJSON* daily = cJSON_GetObjectItem(root, "daily");
             if (!cur || !daily) {
                 cJSON_Delete(root);
+#if defined(CONFIG_BOARD_TYPE_WAVESHARE_ESP32_S3_TOUCH_LCD_3_49_V2)
+                return std::unexpected("Date meteo indisponibile");
+#else
                 return std::unexpected("Dữ liệu thời tiết không hợp lệ");
+#endif
             }
             auto num = [](cJSON* o, const char* k) {
                 auto v = cJSON_GetObjectItem(o, k);
                 return cJSON_IsNumber(v) ? v->valuedouble : 0.0;
             };
             char buf[200];
+#if defined(CONFIG_BOARD_TYPE_WAVESHARE_ESP32_S3_TOUCH_LCD_3_49_V2)
+            snprintf(buf, sizeof(buf),
+                     "%s acum: %s, %.0f grade C (resimțite %.0f grade), umiditate %.0f%%.\n",
+                     name.c_str(), WeatherText((int)num(cur, "weather_code")),
+                     num(cur, "temperature_2m"), num(cur, "apparent_temperature"),
+                     num(cur, "relative_humidity_2m"));
+            std::string out = buf;
+            static const char* labels[] = {"Astăzi", "Mâine", "Poimâine"};
+            for (int i = 0; i < 3; ++i) {
+                auto at = [&](const char* k) {
+                    auto v = cJSON_GetArrayItem(cJSON_GetObjectItem(daily, k), i);
+                    return cJSON_IsNumber(v) ? v->valuedouble : 0.0;
+                };
+                snprintf(buf, sizeof(buf), "%s: %s, %.0f până la %.0f grade, șanse de precipitații %.0f%%.\n",
+                         labels[i], WeatherText((int)at("weather_code")), at("temperature_2m_min"),
+                         at("temperature_2m_max"), at("precipitation_probability_max"));
+                out += buf;
+            }
+#else
             snprintf(buf, sizeof(buf),
                      "%s hiện tại: %s, %.0f độ C (cảm giác %.0f độ), độ ẩm %.0f%%.\n", name.c_str(),
                      WeatherText((int)num(cur, "weather_code")), num(cur, "temperature_2m"),
@@ -846,10 +1229,96 @@ void RegisterTools() {
                          at("temperature_2m_max"), at("precipitation_probability_max"));
                 out += buf;
             }
+#endif
             cJSON_Delete(root);
             return out;
         });
 
+#if defined(CONFIG_BOARD_TYPE_WAVESHARE_ESP32_S3_TOUCH_LCD_3_49_V2)
+    mcp.AddTool(
+        "vn.news",
+        "Citește cele mai noi știri din România (Digi24). topic: latest, news, world, business, "
+        "entertainment, sports, law, education, health, family, travel, science, tech, cars. "
+        "Rezumă scurt 3-5 știri în română.",
+        PropertyList({Property("topic", kPropertyTypeString, std::string("latest"))}),
+        [](const PropertyList& p) -> ToolResult {
+            std::string topic = Fold(p["topic"].value<std::string>());
+            static const char* map[][2] = {
+                {"latest", "stiri/actualitate"},
+                {"news", "stiri/actualitate"},
+                {"actualitate", "stiri/actualitate"},
+                {"ultimele", "stiri/actualitate"},
+                {"world", "stiri/externe"},
+                {"externe", "stiri/externe"},
+                {"lume", "stiri/externe"},
+                {"business", "stiri/economie"},
+                {"economie", "stiri/economie"},
+                {"financiar", "stiri/economie"},
+                {"entertainment", "magazin/timp-liber/divertisment"},
+                {"divertisment", "magazin/timp-liber/divertisment"},
+                {"sports", "stiri/sport"},
+                {"sport", "stiri/sport"},
+                {"law", "stiri/actualitate/justitie"},
+                {"justitie", "stiri/actualitate/justitie"},
+                {"education", "stiri/actualitate/educatie"},
+                {"educatie", "stiri/actualitate/educatie"},
+                {"health", "stiri/actualitate/sanatate"},
+                {"sanatate", "stiri/actualitate/sanatate"},
+                {"family", "magazin/timp-liber/divertisment"},
+                {"travel", "magazin/timp-liber/divertisment"},
+                {"science", "stiri/sci-tech"},
+                {"tech", "stiri/sci-tech"},
+                {"tehnologie", "stiri/sci-tech"},
+                {"stiinta", "stiri/sci-tech"},
+                {"cars", "stiri/economie/auto"},
+                {"auto", "stiri/economie/auto"},
+            };
+            const char* slug = "stiri/actualitate";
+            for (auto& m : map)
+                if (topic == m[0])
+                    slug = m[1];
+            auto body = HttpGet(std::string("https://www.digi24.ro/rss/") + slug);
+            if (!body)
+                return std::unexpected(body.error());
+            std::string out = ro::ParseRssHeadlines(*body, 6);
+            if (out.empty())
+                return std::unexpected("Nu am putut citi știrile Digi24");
+            return "Știri Digi24:\n" + out;
+        });
+
+    mcp.AddTool(
+        "vn.exchange_rate",
+        "Cursul valutar oficial BNR (Banca Națională a României) în lei (RON). code: EUR (implicit), "
+        "USD, GBP, CHF, HUF, MDL, PLN, JPY, CNY, CAD, AUD, SEK, NOK, DKK, TRY, UAH.",
+        PropertyList({Property("code", kPropertyTypeString, std::string("EUR"))}),
+        [](const PropertyList& p) -> ToolResult {
+            std::string code = p["code"].value<std::string>();
+            if (code.empty())
+                code = "EUR";
+            auto body = HttpGet("https://curs.bnr.ro/nbrfxrates.xml");
+            if (!body)
+                return std::unexpected(body.error());
+            auto r = ro::ParseBnrRate(*body, code);
+            if (!r.ok)
+                return std::string("BNR nu publică curs pentru moneda " + r.currency);
+            return "Curs oficial BNR (" + (r.date.empty() ? std::string("azi") : r.date) + "): " +
+                   std::to_string(r.multiplier) + " " + r.currency + " = " + r.value + " lei (RON).";
+        });
+
+    mcp.AddTool(
+        "vn.gold_price",
+        "Prețul oficial al aurului (XAU) publicat de BNR în lei pe gram, euro pe gram și lei pe "
+        "uncie troy.",
+        PropertyList(), [](const PropertyList&) -> ToolResult {
+            auto body = HttpGet("https://curs.bnr.ro/nbrfxrates.xml");
+            if (!body)
+                return std::unexpected(body.error());
+            std::string out = ro::FormatBnrGold(*body);
+            if (out.empty())
+                return std::unexpected("Nu am putut citi prețul aurului de la BNR");
+            return out;
+        });
+#else
     mcp.AddTool(
         "vn.news",
         "Đọc tin tức mới nhất từ báo VnExpress. topic là một trong: latest, news, world, business, "
@@ -959,46 +1428,94 @@ void RegisterTools() {
                         return std::unexpected("Không đọc được giá vàng");
                     return out;
                 });
+#endif
 
     mcp.AddTool(
         "sports.football",
+#if defined(CONFIG_BOARD_TYPE_WAVESHARE_ESP32_S3_TOUCH_LCD_3_49_V2)
+        "Program și scoruri de fotbal (ora locală a dispozitivului). league: superliga (implicit, "
+        "SuperLiga României), premier_league, champions_league, la_liga, serie_a, bundesliga, ligue_1.",
+        PropertyList({Property("league", kPropertyTypeString, "superliga")}),
+#else
         "Lịch thi đấu và tỷ số bóng đá gần đây (theo múi giờ địa phương của thiết bị). league: premier_league (mặc định), "
         "champions_league, la_liga, serie_a, bundesliga, ligue_1. Dùng khi người "
         "dùng "
         "hỏi \"tối nay có trận gì\", \"tỷ số MU\", \"Ngoại hạng Anh\" (hay bị nghe thành \"ngoại "
         "hạng ăng\", \"en pi en\").",
         PropertyList({Property("league", kPropertyTypeString, "premier_league")}),
+#endif
         [](const PropertyList& props) -> ToolResult {
             static const struct {
                 const char* id;
                 const char* espn;
                 const char* name;
-            } kLeagues[] = {{"premier_league", "eng.1", "Ngoại hạng Anh"},
-                            {"champions_league", "uefa.champions", "Champions League"},
-                            {"la_liga", "esp.1", "La Liga"},
-                            {"serie_a", "ita.1", "Serie A"},
-                            {"bundesliga", "ger.1", "Bundesliga"},
-                            {"ligue_1", "fra.1", "Ligue 1"}};
+            } kLeagues[] = {
+#if defined(CONFIG_BOARD_TYPE_WAVESHARE_ESP32_S3_TOUCH_LCD_3_49_V2)
+                {"superliga", "rou.1", "SuperLiga României"},
+                {"premier_league", "eng.1", "Premier League"},
+#else
+                {"premier_league", "eng.1", "Ngoại hạng Anh"},
+                {"superliga", "rou.1", "SuperLiga României"},
+#endif
+                {"champions_league", "uefa.champions", "Champions League"},
+                {"la_liga", "esp.1", "La Liga"},
+                {"serie_a", "ita.1", "Serie A"},
+                {"bundesliga", "ger.1", "Bundesliga"},
+                {"ligue_1", "fra.1", "Ligue 1"}};
             std::string want = props["league"].value<std::string>();
+            std::string want_fold = Fold(want);
             auto league = &kLeagues[0];
             bool known = want.empty();
             for (auto& l : kLeagues)
-                if (want == l.id) {
+                if (want == l.id || want_fold == Fold(l.id) || want_fold == Fold(l.name)) {
                     league = &l;
                     known = true;
                 }
+#if defined(CONFIG_BOARD_TYPE_WAVESHARE_ESP32_S3_TOUCH_LCD_3_49_V2)
+            if (!known) {
+                static const char* kAliases[][2] = {
+                    {"liga 1", "superliga"},      {"liga1", "superliga"},
+                    {"romania", "superliga"},     {"rou.1", "superliga"},
+                    {"premier", "premier_league"},{"epl", "premier_league"},
+                    {"ucl", "champions_league"},  {"champions", "champions_league"},
+                    {"liga campionilor", "champions_league"},
+                    {"laliga", "la_liga"},        {"seriea", "serie_a"},
+                    {"ligue1", "ligue_1"},
+                };
+                for (auto& a : kAliases) {
+                    if (want_fold.find(a[0]) != std::string::npos) {
+                        for (auto& l : kLeagues) {
+                            if (strcmp(l.id, a[1]) == 0) {
+                                league = &l;
+                                known = true;
+                            }
+                        }
+                        break;
+                    }
+                }
+            }
+#endif
             // ESPN's public scoreboard feed (plain HTTP: public data).
             auto body =
                 HttpGet(std::string("http://site.api.espn.com/apis/site/v2/sports/soccer/") +
                         league->espn + "/scoreboard");
             if (!body)
+#if defined(CONFIG_BOARD_TYPE_WAVESHARE_ESP32_S3_TOUCH_LCD_3_49_V2)
+                return std::unexpected("Nu am putut obține programul pentru " +
+                                       std::string(league->name));
+#else
                 return std::unexpected("Chưa lấy được lịch " + std::string(league->name));
+#endif
             cJSON* root = cJSON_Parse(body->c_str());
             body->clear();
             body->shrink_to_fit();
             std::string out =
                 known ? std::string()
+#if defined(CONFIG_BOARD_TYPE_WAVESHARE_ESP32_S3_TOUCH_LCD_3_49_V2)
+                      : "Nu există liga " + want + ", iată programul pentru " + league->name + ". ";
+#else
                       : "Không có giải " + want + ", đây là lịch " + league->name + ". ";
+#endif
 #if defined(CONFIG_BOARD_TYPE_WAVESHARE_ESP32_S3_TOUCH_LCD_3_49_V2)
             out += std::string(league->name) +
                    (LoadConfig().language == "ro" ? " (ora locală):\n" : " (local time):\n");
@@ -1034,6 +1551,15 @@ void RegisterTools() {
                     UtcToLocal(y, mo, d, h, mi, when, sizeof(when));
                 }
                 std::string st = cJSON_IsString(state) ? state->valuestring : "";
+#if defined(CONFIG_BOARD_TYPE_WAVESHARE_ESP32_S3_TOUCH_LCD_3_49_V2)
+                if (st == "pre")
+                    out += std::string("- ") + when + ": " + home + " vs. " + away + "\n";
+                else if (st == "in")
+                    out += "- Live: " + home + " " + hs + "-" + as + " " + away + "\n";
+                else
+                    out += std::string("- ") + when + " final: " + home + " " + hs + "-" + as +
+                           " " + away + "\n";
+#else
                 if (st == "pre")
                     out += std::string("- ") + when + ": " + home + " gặp " + away + "\n";
                 else if (st == "in")
@@ -1041,14 +1567,69 @@ void RegisterTools() {
                 else
                     out += std::string("- ") + when + " kết thúc: " + home + " " + hs + "-" + as +
                            " " + away + "\n";
+#endif
                 ++n;
             }
             cJSON_Delete(root);
             if (n == 0)
+#if defined(CONFIG_BOARD_TYPE_WAVESHARE_ESP32_S3_TOUCH_LCD_3_49_V2)
+                return std::string("Nu există meciuri programate acum în ") + league->name + ".";
+#else
                 return std::string("Hiện chưa có trận nào của ") + league->name + " trong lịch.";
+#endif
             return out;
         });
 
+#if defined(CONFIG_BOARD_TYPE_WAVESHARE_ESP32_S3_TOUCH_LCD_3_49_V2)
+    mcp.AddTool(
+        "vn.stocks",
+        "Indicii Bursei de Valori București (BVB): BET, BET-TR, BET-NG, BET-FI și ROTX (puncte și "
+        "variație procentuală zilnică).",
+        PropertyList(), [](const PropertyList&) -> ToolResult {
+            auto body = HttpGet("https://m.bvb.ro/");
+            if (!body)
+                return std::unexpected(body.error());
+            auto all = ro::ParseBvbHomeIndices(*body);
+            body->clear();
+            body->shrink_to_fit();
+
+            static const char* kWant[] = {"BET", "BET-TR", "BET-NG", "BET-FI", "ROTX"};
+            std::string out = "Bursa de Valori București (BVB):\n";
+            int ok_count = 0;
+            for (const char* want : kWant) {
+                for (const auto& idx : all) {
+                    if (idx.name != want)
+                        continue;
+                    out += "- " + idx.name + ": " + idx.value + " puncte";
+                    if (!idx.change.empty()) {
+                        bool neg = idx.change[0] == '-';
+                        out += neg ? (", scădere " + idx.change) : (", creștere +" + idx.change);
+                    }
+                    out += "\n";
+                    ++ok_count;
+                    break;
+                }
+            }
+            if (ok_count == 0) {
+                // Fallback to individual BET profile if homepage script layout changes.
+                auto prof = HttpGet("https://m.bvb.ro/FinancialInstruments/Indices/IndicesProfiles?i=BET");
+                if (!prof)
+                    return std::unexpected("Nu am putut citi indicii BVB");
+                auto idx = ro::ParseBvbIndex(*prof, "BET");
+                if (!idx.ok)
+                    return std::unexpected("Nu am putut citi indicii BVB");
+                out += "- BET: " + idx.value + " puncte";
+                if (!idx.change.empty()) {
+                    bool neg = idx.change[0] == '-';
+                    out += neg ? (", scădere " + idx.change) : (", creștere +" + idx.change);
+                }
+                if (!idx.date.empty())
+                    out += " (actualizat " + idx.date + ")";
+                out += "\n";
+            }
+            return out;
+        });
+#else
     mcp.AddTool(
         "vn.stocks",
         "Xem nhanh thị trường chứng khoán Việt Nam: chỉ số VN-Index, VN30, HNX-Index, UPCoM (điểm, "
@@ -1176,12 +1757,18 @@ void RegisterTools() {
                 return std::unexpected("Hải Hồng chưa niêm yết giá lúc này");
             return out;
         });
+#endif  // CONFIG_BOARD_TYPE_WAVESHARE_ESP32_S3_TOUCH_LCD_3_49_V2
 
     mcp.AddTool(
         "vn.air_quality",
+#if defined(CONFIG_BOARD_TYPE_WAVESHARE_ESP32_S3_TOUCH_LCD_3_49_V2)
+        "Calitatea aerului (indice AQI și particule PM2.5) în orașul curent sau în localitatea "
+        "cerută.",
+#else
         "Xem chất lượng không khí (AQI, bụi mịn PM2.5) hiện tại và lời khuyên có nên đeo khẩu "
         "trang, "
         "mở cửa sổ. Bỏ trống địa điểm để xem nơi người dùng đang ở.",
+#endif
         PropertyList({Property("place", kPropertyTypeString, std::string(""))}),
         [](const PropertyList& p) -> ToolResult {
             auto cfg = LoadConfig();
@@ -1193,7 +1780,11 @@ void RegisterTools() {
                 if (!found)
                     return std::unexpected(found.error());
                 if (!*found)
+#if defined(CONFIG_BOARD_TYPE_WAVESHARE_ESP32_S3_TOUCH_LCD_3_49_V2)
+                    return std::string("Nu am găsit localitatea " + place);
+#else
                     return std::string("Không tìm thấy địa điểm " + place);
+#endif
                 name = (*found)->name;
                 lat = (*found)->lat;
                 lon = (*found)->lon;
@@ -1216,7 +1807,23 @@ void RegisterTools() {
             double aqi = num("us_aqi"), pm25 = num("pm2_5");
             cJSON_Delete(root);
             if (aqi < 0)
+#if defined(CONFIG_BOARD_TYPE_WAVESHARE_ESP32_S3_TOUCH_LCD_3_49_V2)
+                return std::unexpected("Date despre calitatea aerului indisponibile");
+#else
                 return std::unexpected("Không có dữ liệu không khí");
+#endif
+#if defined(CONFIG_BOARD_TYPE_WAVESHARE_ESP32_S3_TOUCH_LCD_3_49_V2)
+            const char* level = aqi <= 50    ? "bun"
+                                : aqi <= 100 ? "moderat"
+                                : aqi <= 150 ? "slab pentru persoane sensibile"
+                                : aqi <= 200 ? "nesănătos"
+                                : aqi <= 300 ? "foarte nesănătos"
+                                             : "periculos";
+            char buf[220];
+            snprintf(buf, sizeof(buf),
+                     "Calitatea aerului în %s: AQI %.0f (%s). PM2.5: %.0f micrograme pe metru cub.",
+                     name.c_str(), aqi, level, pm25);
+#else
             const char* level = aqi <= 50    ? "tốt"
                                 : aqi <= 100 ? "trung bình"
                                 : aqi <= 150 ? "kém, nhạy cảm nên hạn chế ra ngoài"
@@ -1227,9 +1834,36 @@ void RegisterTools() {
             snprintf(buf, sizeof(buf),
                      "Không khí ở %s: AQI %.0f, mức %s. Bụi mịn PM2.5 %.0f microgam trên mét khối.",
                      name.c_str(), aqi, level, pm25);
+#endif
             return std::string(buf);
         });
 
+#if defined(CONFIG_BOARD_TYPE_WAVESHARE_ESP32_S3_TOUCH_LCD_3_49_V2)
+    mcp.AddTool(
+        "vn.lottery",
+        "Ultimele rezultate Loteria Română. region/joc: 649 (implicit, Loto 6/49), joker (Joker), "
+        "540 (Loto 5/40) sau noroc (Noroc).",
+        PropertyList({Property("region", kPropertyTypeString, std::string("649"))}),
+        [](const PropertyList& p) -> ToolResult {
+            std::string game = p["region"].value<std::string>();
+            for (char& c : game)
+                c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+            const char* page = "extragere-loto.php";
+            if (game.find("joker") != std::string::npos)
+                page = "rezultate-joker.php";
+            else if (game.find("540") != std::string::npos || game.find("5/40") != std::string::npos)
+                page = "rezultate-loto5din40.php";
+            else if (game.find("noroc") != std::string::npos)
+                page = "rezultate-noroc.php";
+            auto body = HttpGet(std::string("https://www.loto49.ro/") + page);
+            if (!body)
+                return std::unexpected(body.error());
+            auto res = ro::ParseLoto49(*body);
+            if (!res.ok)
+                return std::unexpected("Nu am putut citi rezultatele Loto");
+            return res.heading + ": " + res.numbers + ".";
+        });
+#else
     mcp.AddTool(
         "vn.lottery",
         "Xem kết quả xổ số kiến thiết mới nhất. region là north, central hoặc south. Người dùng "
@@ -1256,6 +1890,7 @@ void RegisterTools() {
                    "\n(DB là giải đặc biệt, G.1 là giải nhất. Chỉ đọc giải đặc biệt và giải nhất "
                    "trừ khi được hỏi thêm.)";
         });
+#endif
 
     // User-defined extensions: HTTP endpoints on the local network (Home Assistant, a Next.js
     // server, n8n...) configured in the web UI. The assistant posts {"action","text"} to them.
@@ -1275,10 +1910,17 @@ void RegisterTools() {
         if (!names.empty()) {
             mcp.AddTool(
                 "extension.call",
+#if defined(CONFIG_BOARD_TYPE_WAVESHARE_ESP32_S3_TOUCH_LCD_3_49_V2)
+                "Apelează o extensie configurată de utilizator (smart home, servicii locale). "
+                "Extensii disponibile:" +
+                    names +
+                    "\nname trebuie să fie exact unul dintre numele de mai sus; text este cererea.",
+#else
                 "Gọi một tiện ích mở rộng do người dùng cài (nhà thông minh, dịch vụ riêng). "
                 "Các tiện ích hiện có:" +
                     names +
                     "\nname phải đúng một trong các tên trên; text là yêu cầu cụ thể bằng lời.",
+#endif
                 PropertyList({Property("name", kPropertyTypeString),
                               Property("text", kPropertyTypeString, std::string(""))}),
                 [](const PropertyList& p) -> ToolResult {
@@ -1293,7 +1935,11 @@ void RegisterTools() {
                     }
                     cJSON_Delete(hooks);
                     if (url.empty())
+#if defined(CONFIG_BOARD_TYPE_WAVESHARE_ESP32_S3_TOUCH_LCD_3_49_V2)
+                        return std::unexpected("Nu există extensia " + want);
+#else
                         return std::unexpected("Không có tiện ích tên " + want);
+#endif
                     cJSON* body = cJSON_CreateObject();
                     cJSON_AddStringToObject(body, "action", want.c_str());
                     cJSON_AddStringToObject(body, "text", p["text"].value<std::string>().c_str());
@@ -1305,14 +1951,26 @@ void RegisterTools() {
                     cJSON_free(txt);
                     cJSON_Delete(body);
                     if (auto opened = http->Open("POST", url); !opened)
+#if defined(CONFIG_BOARD_TYPE_WAVESHARE_ESP32_S3_TOUCH_LCD_3_49_V2)
+                        return std::unexpected("Nu am putut apela extensia");
+#else
                         return std::unexpected("Không gọi được tiện ích");
+#endif
                     auto status = http->GetStatusCode();
                     std::string reply = http->ReadAll();
                     http->Close();
                     if (!status || *status >= 400)
+#if defined(CONFIG_BOARD_TYPE_WAVESHARE_ESP32_S3_TOUCH_LCD_3_49_V2)
+                        return std::unexpected("Extensia a returnat o eroare");
+#else
                         return std::unexpected("Tiện ích báo lỗi");
+#endif
                     TruncateUtf8(reply, 1200);
+#if defined(CONFIG_BOARD_TYPE_WAVESHARE_ESP32_S3_TOUCH_LCD_3_49_V2)
+                    return reply.empty() ? std::string("Efectuat.") : reply;
+#else
                     return reply.empty() ? std::string("Đã thực hiện.") : reply;
+#endif
                 });
         }
     }
@@ -1322,18 +1980,38 @@ void RegisterTools() {
         for (auto& st : Stations())
             list += (list.empty() ? "" : ", ") + st.id + " (" + st.name + ")";
         mcp.AddTool("music.sd_card",
+#if defined(CONFIG_BOARD_TYPE_WAVESHARE_ESP32_S3_TOUCH_LCD_3_49_V2)
+                    "Redă muzică MP3 de pe cardul SD al dispozitivului (fără internet). query: "
+                    "titlul melodiei, artistul sau folderul; lasă gol pentru redare aleatorie.",
+#else
                     "Phát nhạc có sẵn trong thẻ nhớ SD của máy (không cần mạng). query: tên bài, "
                     "ca sĩ hoặc "
                     "thư mục cần tìm; để trống để phát ngẫu nhiên tất cả. Dùng khi người dùng nói "
                     "\"mở nhạc trong "
                     "thẻ nhớ\", \"nhạc offline\", \"nhạc trong máy\".",
+#endif
                     PropertyList({Property("query", kPropertyTypeString, "")}),
                     [](const PropertyList& props) -> ReturnValue {
                         if (!SdMounted())
+#if defined(CONFIG_BOARD_TYPE_WAVESHARE_ESP32_S3_TOUCH_LCD_3_49_V2)
+                            return std::string("Dispozitivul nu are un card SD disponibil.");
+#else
                             return std::string("Máy chưa có thẻ nhớ SD (hoặc thẻ không đọc được).");
+#endif
                         std::string kw = props["query"].value<std::string>();
                         auto songs = SdSongs(kw);
                         if (songs.empty())
+#if defined(CONFIG_BOARD_TYPE_WAVESHARE_ESP32_S3_TOUCH_LCD_3_49_V2)
+                            return std::string(kw.empty()
+                                                   ? "Cardul SD nu conține fișiere .mp3."
+                                                   : "Nu am găsit nicio melodie pentru \"" + kw +
+                                                         "\" pe cardul SD.");
+                        std::string title =
+                            songs.size() == 1 ? SongTitle(songs[0])
+                                              : std::to_string(songs.size()) + " melodii pe SD";
+                        Application::GetInstance().PlayStream("radio:sd:" + kw, title);
+                        return "Redau " + title + (songs.size() > 1 ? " (aleatoriu)." : ".");
+#else
                             return std::string(kw.empty() ? "Thẻ nhớ chưa có bài .mp3 nào."
                                                           : "Không thấy bài nào khớp \"" + kw +
                                                                 "\" trong thẻ nhớ.");
@@ -1342,44 +2020,85 @@ void RegisterTools() {
                                               : std::to_string(songs.size()) + " bài trong thẻ nhớ";
                         Application::GetInstance().PlayStream("radio:sd:" + kw, title);
                         return "Đang phát " + title + (songs.size() > 1 ? " (ngẫu nhiên)." : ".");
+#endif
                     });
 
         mcp.AddTool(
             "music.stop",
+#if defined(CONFIG_BOARD_TYPE_WAVESHARE_ESP32_S3_TOUCH_LCD_3_49_V2)
+            "Oprește muzica sau postul de radio care rulează.",
+#else
             "Tắt nhạc hoặc radio đang phát. Dùng khi người dùng nói \"tắt nhạc\", \"dừng radio\", "
             "\"thôi không nghe nữa\".",
+#endif
             PropertyList(), [](const PropertyList&) -> ReturnValue {
                 Application::GetInstance().StopAll();
+#if defined(CONFIG_BOARD_TYPE_WAVESHARE_ESP32_S3_TOUCH_LCD_3_49_V2)
+                return std::string("Am oprit redarea.");
+#else
                 return std::string("Đã tắt.");
+#endif
             });
 
         mcp.AddTool(
             "radio.play",
+#if defined(CONFIG_BOARD_TYPE_WAVESHARE_ESP32_S3_TOUCH_LCD_3_49_V2)
+            "Pornește un post de radio românesc online. Posturi disponibile: " + list +
+                ". După apel nu mai vorbi mult; radioul pornește imediat. Utilizatorul poate "
+                "atinge de două ori ecranul pentru a opri.",
+#else
             "Mở radio trực tuyến. Các kênh: " + list +
                 ". Người dùng hay nói \"mở đài\", \"nghe radio\", \"VOV một\" (có thể bị nghe "
                 "thành "
                 "\"vê ô vê\", \"vô vê\", \"vốp\"), \"giao thông\" là VOV Giao thông. Sau khi gọi "
                 "công cụ "
                 "không cần nói gì thêm; radio sẽ phát ngay. Người dùng gọi từ đánh thức để tắt.",
+#endif
             PropertyList({Property("station", kPropertyTypeString)}),
             [](const PropertyList& p) -> ReturnValue {
                 std::string want = p["station"].value<std::string>();
-                for (auto& st : Stations()) {
-                    if (st.id == want || st.name == want) {
-                        Application::GetInstance().PlayStream("radio:" + st.url, "📻 " + st.name);
-                        return std::string("Đang mở " + st.name);
+                auto stations = Stations();
+                auto play = [](const Station& st) -> ReturnValue {
+                    Application::GetInstance().PlayStream("radio:" + st.url, "📻 " + st.name);
+#if defined(CONFIG_BOARD_TYPE_WAVESHARE_ESP32_S3_TOUCH_LCD_3_49_V2)
+                    return std::string("Pornesc " + st.name);
+#else
+                    return std::string("Đang mở " + st.name);
+#endif
+                };
+                for (auto& st : stations) {
+                    if (st.id == want || st.name == want)
+                        return play(st);
+                }
+                std::string wf = Fold(want);
+                if (!wf.empty()) {
+                    for (auto& st : stations) {
+                        std::string sid = Fold(st.id), sname = Fold(st.name);
+                        if (sid == wf || sname == wf || sname.find(wf) != std::string::npos ||
+                            wf.find(sid) != std::string::npos)
+                            return play(st);
                     }
                 }
+#if defined(CONFIG_BOARD_TYPE_WAVESHARE_ESP32_S3_TOUCH_LCD_3_49_V2)
+                return std::string("Nu am găsit postul " + want);
+#else
                 return std::string("Không có kênh " + want);
+#endif
             });
     }
 
     mcp.AddTool(
         "system.wifi_setup",
+#if defined(CONFIG_BOARD_TYPE_WAVESHARE_ESP32_S3_TOUCH_LCD_3_49_V2)
+        "Pornește modul de configurare Wi-Fi: dispozitivul creează rețeaua Bap-xxxx, utilizatorul "
+        "se conectează cu telefonul și deschide 192.168.4.1. Folosește doar când utilizatorul cere "
+        "explicit să schimbe rețeaua Wi-Fi și anunță-l înainte de apel.",
+#else
         "Đưa máy vào chế độ cài Wi-Fi: máy phát mạng Wi-Fi tên Bap-xxxx, người dùng dùng điện "
         "thoại "
         "kết nối rồi mở 192.168.4.1 để chọn mạng mới. Chỉ dùng khi người dùng yêu cầu rõ ràng như "
         "\"cài lại Wi-Fi\", \"đổi mạng Wi-Fi\". Báo trước cho người dùng rồi mới gọi.",
+#endif
         PropertyList(), [](const PropertyList&) -> ReturnValue {
             xTaskCreate(
                 [](void*) {
@@ -1388,9 +2107,14 @@ void RegisterTools() {
                     vTaskDelete(nullptr);
                 },
                 "wifi_setup", 3072, nullptr, 2, nullptr);
+#if defined(CONFIG_BOARD_TYPE_WAVESHARE_ESP32_S3_TOUCH_LCD_3_49_V2)
+            return std::string("Intru în modul de configurare Wi-Fi.");
+#else
             return std::string("Sắp vào chế độ cài Wi-Fi.");
+#endif
         });
 
+#if !defined(CONFIG_BOARD_TYPE_WAVESHARE_ESP32_S3_TOUCH_LCD_3_49_V2)
     mcp.AddTool(
         "music.search",
         "Tìm bài hát trên Zing MP3 và trả về danh sách để người dùng chọn (tên bài, ca sĩ, "
@@ -1454,42 +2178,78 @@ void RegisterTools() {
             return std::string("Không tìm thấy bài miễn phí nào cho \"" + query +
                                "\" trên Zing MP3.");
         });
+#endif  // !CONFIG_BOARD_TYPE_WAVESHARE_ESP32_S3_TOUCH_LCD_3_49_V2
 
     mcp.AddTool(
         "app.open",
+#if defined(CONFIG_BOARD_TYPE_WAVESHARE_ESP32_S3_TOUCH_LCD_3_49_V2)
+        "Deschide o aplicație după id (vezi lista de aplicații din instrucțiuni). Returnează "
+        "scenariul de urmat imediat.",
+#else
         "Mở một ứng dụng theo mã (xem danh sách ứng dụng trong hướng dẫn). Trả về kịch bản; hãy "
         "làm theo kịch bản đó ngay.",
+#endif
         PropertyList({Property("id", kPropertyTypeString)}),
         [](const PropertyList& p) -> ReturnValue {
             std::string id = p["id"].value<std::string>();
-            for (auto& a : Apps()) {
+            auto apps = Apps();
+            for (auto& a : apps) {
                 if (a.id == id)
                     return a.prompt;
             }
+            std::string fid = Fold(id);
+            if (!fid.empty()) {
+                for (auto& a : apps) {
+                    if (Fold(a.id) == fid || Fold(a.title) == fid ||
+                        Fold(a.title).find(fid) != std::string::npos)
+                        return a.prompt;
+                }
+            }
+#if defined(CONFIG_BOARD_TYPE_WAVESHARE_ESP32_S3_TOUCH_LCD_3_49_V2)
+            return std::string("Nu există aplicația " + id);
+#else
             return std::string("Không có ứng dụng " + id);
+#endif
         });
 
     mcp.AddTool(
         "timer.set",
+#if defined(CONFIG_BOARD_TYPE_WAVESHARE_ESP32_S3_TOUCH_LCD_3_49_V2)
+        "Setează un cronometru cu numărătoare inversă în secunde (ex. 5 minute = 300 secunde).",
+#else
         "Đặt hẹn giờ đếm ngược. Dùng khi người dùng nói: hẹn giờ 5 phút, nhắc mình sau 10 phút...",
+#endif
         PropertyList({Property("seconds", kPropertyTypeInteger, 1, 86400),
                       Property("text", kPropertyTypeString, std::string(""))}),
         [](const PropertyList& p) -> ReturnValue {
             time_t now = time(nullptr);
             if (now < 1700000000)
+#if defined(CONFIG_BOARD_TYPE_WAVESHARE_ESP32_S3_TOUCH_LCD_3_49_V2)
+                return std::string("Ceasul nu este încă sincronizat.");
+#else
                 return std::string("Chưa đồng bộ được giờ nên chưa đặt được.");
+#endif
             std::lock_guard<std::mutex> lock(g_alarm_mutex);
             Alarm a{g_next_alarm_id++, now + p["seconds"].value<int>(), false,
                     p["text"].value<std::string>()};
             g_alarms.push_back(a);
             PersistAlarms();
+#if defined(CONFIG_BOARD_TYPE_WAVESHARE_ESP32_S3_TOUCH_LCD_3_49_V2)
+            return "Am setat cronometrul #" + std::to_string(a.id);
+#else
             return "Đã đặt hẹn giờ số " + std::to_string(a.id);
+#endif
         });
 
     mcp.AddTool(
         "alarm.set",
+#if defined(CONFIG_BOARD_TYPE_WAVESHARE_ESP32_S3_TOUCH_LCD_3_49_V2)
+        "Setează o alarmă sau un memento la ora locală (format 24h). Dacă ora de azi a trecut, "
+        "sună mâine. daily=true pentru repetare zilnică.",
+#else
         "Đặt báo thức hoặc lời nhắc vào giờ địa phương của thiết bị (định dạng 24 giờ). Nếu giờ đó "
         "hôm nay đã qua thì báo vào ngày mai. daily=true để lặp lại mỗi ngày.",
+#endif
         PropertyList({Property("hour", kPropertyTypeInteger, 0, 23),
                       Property("minute", kPropertyTypeInteger, 0, 59),
                       Property("text", kPropertyTypeString, std::string("")),
@@ -1498,7 +2258,11 @@ void RegisterTools() {
             struct tm t{};
             time_t now;
             if (!Now(&t, &now))
+#if defined(CONFIG_BOARD_TYPE_WAVESHARE_ESP32_S3_TOUCH_LCD_3_49_V2)
+                return std::string("Ceasul nu este încă sincronizat.");
+#else
                 return std::string("Chưa đồng bộ được giờ nên chưa đặt được.");
+#endif
             t.tm_hour = p["hour"].value<int>();
             t.tm_min = p["minute"].value<int>();
             t.tm_sec = 0;
@@ -1510,13 +2274,28 @@ void RegisterTools() {
                     p["text"].value<std::string>()};
             g_alarms.push_back(a);
             PersistAlarms();
+#if defined(CONFIG_BOARD_TYPE_WAVESHARE_ESP32_S3_TOUCH_LCD_3_49_V2)
+            return "Am setat alarma #" + std::to_string(a.id);
+#else
             return "Đã đặt báo thức số " + std::to_string(a.id);
+#endif
         });
 
-    mcp.AddTool("timer.list", "Xem danh sách hẹn giờ và báo thức đang chạy.", PropertyList(),
+    mcp.AddTool("timer.list",
+#if defined(CONFIG_BOARD_TYPE_WAVESHARE_ESP32_S3_TOUCH_LCD_3_49_V2)
+                "Listează cronometrele și alarmele active.",
+#else
+                "Xem danh sách hẹn giờ và báo thức đang chạy.",
+#endif
+                PropertyList(),
                 [](const PropertyList&) -> ReturnValue { return DescribeAlarms(); });
 
-    mcp.AddTool("timer.cancel", "Hủy hẹn giờ hoặc báo thức theo số. number=0 để hủy tất cả.",
+    mcp.AddTool("timer.cancel",
+#if defined(CONFIG_BOARD_TYPE_WAVESHARE_ESP32_S3_TOUCH_LCD_3_49_V2)
+                "Anulează un cronometru sau o alarmă după număr. number=0 anulează toate.",
+#else
+                "Hủy hẹn giờ hoặc báo thức theo số. number=0 để hủy tất cả.",
+#endif
                 PropertyList({Property("number", kPropertyTypeInteger, 0, 0, 100000)}),
                 [](const PropertyList& p) -> ReturnValue {
                     int id = p["number"].value<int>();
@@ -1527,25 +2306,56 @@ void RegisterTools() {
                                        [id](const Alarm& a) { return id == 0 || a.id == id; }),
                         g_alarms.end());
                     PersistAlarms();
+#if defined(CONFIG_BOARD_TYPE_WAVESHARE_ESP32_S3_TOUCH_LCD_3_49_V2)
+                    return "Am anulat " + std::to_string(before - g_alarms.size()) + " elemente.";
+#else
                     return "Đã hủy " + std::to_string(before - g_alarms.size()) + " mục.";
+#endif
                 });
 
     mcp.AddTool("notes.add",
+#if defined(CONFIG_BOARD_TYPE_WAVESHARE_ESP32_S3_TOUCH_LCD_3_49_V2)
+                "Adaugă o notiță în lista utilizatorului (sarcini, cumpărături, jurnal).",
+#else
                 "Thêm một mục vào danh sách ghi chú của người dùng (việc cần làm, đồ cần mua...).",
+#endif
                 PropertyList({Property("text", kPropertyTypeString)}),
                 [](const PropertyList& p) -> ReturnValue {
                     auto items = ListItems("notes");
                     if (items.size() >= 30)
+#if defined(CONFIG_BOARD_TYPE_WAVESHARE_ESP32_S3_TOUCH_LCD_3_49_V2)
+                        return std::string("Lista de notițe este plină (30); șterge câteva mai întâi.");
+#else
                         return std::string("Danh sách đã đầy 30 mục, hãy xóa bớt.");
+#endif
                     items.push_back(p["text"].value<std::string>());
                     StoreItems("notes", items);
+#if defined(CONFIG_BOARD_TYPE_WAVESHARE_ESP32_S3_TOUCH_LCD_3_49_V2)
+                    return "Am notat. Acum ai " + std::to_string(items.size()) + " notițe.";
+#else
                     return "Đã ghi. Hiện có " + std::to_string(items.size()) + " mục.";
+#endif
                 });
-    mcp.AddTool("notes.list", "Đọc danh sách ghi chú của người dùng.", PropertyList(),
+    mcp.AddTool("notes.list",
+#if defined(CONFIG_BOARD_TYPE_WAVESHARE_ESP32_S3_TOUCH_LCD_3_49_V2)
+                "Citește lista de notițe ale utilizatorului.",
+#else
+                "Đọc danh sách ghi chú của người dùng.",
+#endif
+                PropertyList(),
                 [](const PropertyList&) -> ReturnValue {
+#if defined(CONFIG_BOARD_TYPE_WAVESHARE_ESP32_S3_TOUCH_LCD_3_49_V2)
+                    return Numbered(ListItems("notes"), "Nu există notițe salvate.");
+#else
                     return Numbered(ListItems("notes"), "Chưa có ghi chú nào.");
+#endif
                 });
-    mcp.AddTool("notes.remove", "Xóa ghi chú theo số thứ tự. number=0 để xóa hết.",
+    mcp.AddTool("notes.remove",
+#if defined(CONFIG_BOARD_TYPE_WAVESHARE_ESP32_S3_TOUCH_LCD_3_49_V2)
+                "Șterge o notiță după numărul ei. number=0 șterge toate notițele.",
+#else
+                "Xóa ghi chú theo số thứ tự. number=0 để xóa hết.",
+#endif
                 PropertyList({Property("number", kPropertyTypeInteger, 0, 0, 30)}),
                 [](const PropertyList& p) -> ReturnValue {
                     auto items = ListItems("notes");
@@ -1555,16 +2365,30 @@ void RegisterTools() {
                     else if (n <= (int)items.size())
                         items.erase(items.begin() + n - 1);
                     else
+#if defined(CONFIG_BOARD_TYPE_WAVESHARE_ESP32_S3_TOUCH_LCD_3_49_V2)
+                        return std::string("Nu există notița cu acel număr.");
+#else
                         return std::string("Không có mục số đó.");
+#endif
                     StoreItems("notes", items);
+#if defined(CONFIG_BOARD_TYPE_WAVESHARE_ESP32_S3_TOUCH_LCD_3_49_V2)
+                    return std::string("Am șters.");
+#else
                     return std::string("Đã xóa.");
+#endif
                 });
 
     mcp.AddTool(
         "memory.save",
+#if defined(CONFIG_BOARD_TYPE_WAVESHARE_ESP32_S3_TOUCH_LCD_3_49_V2)
+        "Salvează pe termen lung o informație despre utilizator (nume, preferințe, familie, "
+        "obiceiuri). Folosește doar când utilizatorul îți cere să ții minte sau împărtășește "
+        "ceva important.",
+#else
         "Ghi nhớ lâu dài một điều về người dùng (tên, sở thích, người thân, thói quen) để các lần "
         "trò chuyện sau vẫn nhớ. Chỉ lưu khi người dùng chia sẻ thông tin đáng nhớ hoặc bảo hãy "
         "nhớ.",
+#endif
         PropertyList({Property("fact", kPropertyTypeString)}),
         [](const PropertyList& p) -> ReturnValue {
             auto items = ListItems("memory");
@@ -1572,18 +2396,32 @@ void RegisterTools() {
                 items.erase(items.begin());
             items.push_back(p["fact"].value<std::string>());
             StoreItems("memory", items);
+#if defined(CONFIG_BOARD_TYPE_WAVESHARE_ESP32_S3_TOUCH_LCD_3_49_V2)
+            return std::string("Am reținut.");
+#else
             return std::string("Đã nhớ.");
+#endif
         });
     mcp.AddTool("memory.forget",
+#if defined(CONFIG_BOARD_TYPE_WAVESHARE_ESP32_S3_TOUCH_LCD_3_49_V2)
+                "Uită o informație salvată despre utilizator. fact conține cuvinte-cheie; lasă "
+                "gol doar când utilizatorul cere explicit să uiți tot.",
+#else
                 "Quên điều đã ghi nhớ về người dùng. fact là điều cần quên (vài từ khóa là đủ); "
                 "để trống fact để quên tất cả, chỉ khi người dùng nói rõ là quên hết.",
+#endif
                 PropertyList({Property("fact", kPropertyTypeString, std::string(""))}),
                 [](const PropertyList& p) -> ReturnValue {
                     std::string want = Fold(p["fact"].value<std::string>());
                     auto items = ListItems("memory");
                     if (want.find_first_not_of(' ') == std::string::npos) {
                         StoreItems("memory", {});
+#if defined(CONFIG_BOARD_TYPE_WAVESHARE_ESP32_S3_TOUCH_LCD_3_49_V2)
+                        return "Am șters toate cele " + std::to_string(items.size()) +
+                               " informații.";
+#else
                         return "Đã quên hết " + std::to_string(items.size()) + " điều.";
+#endif
                     }
                     size_t before = items.size();
                     items.erase(std::remove_if(items.begin(), items.end(),
@@ -1593,9 +2431,17 @@ void RegisterTools() {
                                                }),
                                 items.end());
                     if (items.size() == before)
+#if defined(CONFIG_BOARD_TYPE_WAVESHARE_ESP32_S3_TOUCH_LCD_3_49_V2)
+                        return std::string("Nu am găsit această informație în memorie.");
+#else
                         return std::string("Không tìm thấy điều đó trong trí nhớ.");
+#endif
                     StoreItems("memory", items);
+#if defined(CONFIG_BOARD_TYPE_WAVESHARE_ESP32_S3_TOUCH_LCD_3_49_V2)
+                    return "Am uitat " + std::to_string(before - items.size()) + " elemente.";
+#else
                     return "Đã quên " + std::to_string(before - items.size()) + " điều.";
+#endif
                 });
 }
 

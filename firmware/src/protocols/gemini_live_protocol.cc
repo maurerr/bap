@@ -24,6 +24,7 @@
 #include "board.h"
 #include "display/display.h"
 #include "mcp_server.h"
+#include "sdkconfig.h"
 
 #define TAG "GeminiLive"
 
@@ -309,9 +310,15 @@ void GeminiLiveProtocol::ResumeAfterDrop() {
             Application::GetInstance().Schedule([]() {
                 if (Application::GetInstance().GetDeviceState() != kDeviceStateIdle)
                     return;
+#if defined(CONFIG_BOARD_TYPE_WAVESHARE_ESP32_S3_TOUCH_LCD_3_49_V2)
+                assistant::Say(
+                    "<sistem>Conexiunea a fost întreruptă scurt. Continuă pe scurt partea rămasă "
+                    "a răspunsului, fără să saluți din nou.</sistem>");
+#else
                 assistant::Say(
                     "<hệ thống>Kết nối vừa bị gián đoạn giữa chừng. Hãy nói tiếp phần câu trả lời "
                     "còn dang dở thật ngắn gọn, không chào lại.</hệ thống>");
+#endif
             });
         };
         args.name = "gl_resume";
@@ -391,9 +398,15 @@ void GeminiLiveProtocol::SendWakeWordDetected(const std::string& wake_word) {
     if (wake_word.rfind("<say>", 0) == 0) {
         SendUserText(wake_word.substr(5));
     } else if (wake_word.rfind("<detect>", 0) == 0) {
+#if defined(CONFIG_BOARD_TYPE_WAVESHARE_ESP32_S3_TOUCH_LCD_3_49_V2)
+        SendUserText(
+            "<sistem>Camera a detectat o persoană care se apropie. Salut-o scurt și prietenos."
+            "</sistem>");
+#else
         SendUserText(
             "<hệ thống>Camera vừa thấy có người đến gần. Hãy chủ động chào một câu thật ngắn và dễ "
             "thương.</hệ thống>");
+#endif
     } else {
         SendUserText(wake_word);
     }
@@ -500,9 +513,15 @@ std::string GeminiLiveProtocol::BuildToolDeclarations() {
 
     cJSON* end = cJSON_CreateObject();
     cJSON_AddStringToObject(end, "name", kEndConversationFn);
+#if defined(CONFIG_BOARD_TYPE_WAVESHARE_ESP32_S3_TOUCH_LCD_3_49_V2)
+    cJSON_AddStringToObject(end, "description",
+                            "Încheie conversația. Apelează când utilizatorul își ia la revedere, "
+                            "spune noapte bună sau îți cere să te oprești. Salută-l înainte de apel.");
+#else
     cJSON_AddStringToObject(end, "description",
                             "Kết thúc cuộc trò chuyện. Gọi khi người dùng chào tạm biệt, chúc ngủ "
                             "ngon hoặc bảo bạn nghỉ. Hãy chào lại trước khi gọi.");
+#endif
     cJSON_AddItemToArray(decls, end);
 
     char* s = cJSON_PrintUnformatted(decls);
@@ -517,11 +536,19 @@ std::string GeminiLiveProtocol::BuildSetupMessage() {
     auto cfg = assistant::LoadConfig();
     auto character = assistant::ActiveCharacter();
     std::string prompt = assistant::SystemPrompt();
+#if defined(CONFIG_BOARD_TYPE_WAVESHARE_ESP32_S3_TOUCH_LCD_3_49_V2)
+    prompt += "\nUtilizatorul se află în " + cfg.city + ".";
+#else
     prompt += "\nNgười dùng đang ở " + cfg.city + ".";
+#endif
     {
         cJSON* mem = cJSON_Parse(assistant::LoadList("memory").c_str());
         if (cJSON_GetArraySize(mem) > 0) {
+#if defined(CONFIG_BOARD_TYPE_WAVESHARE_ESP32_S3_TOUCH_LCD_3_49_V2)
+            prompt += "\nLucruri reținute despre utilizator:";
+#else
             prompt += "\nNhững điều bạn đã ghi nhớ về người dùng:";
+#endif
             cJSON* it = nullptr;
             cJSON_ArrayForEach (it, mem) {
                 if (cJSON_IsString(it))
@@ -535,14 +562,16 @@ std::string GeminiLiveProtocol::BuildSetupMessage() {
         char buf[128];
         struct tm tm_info;
         localtime_r(&now, &tm_info);
-        static const char* kWeekdays[] = {"Chủ nhật", "Thứ hai", "Thứ ba", "Thứ tư",
-                                          "Thứ năm",  "Thứ sáu", "Thứ bảy"};
 #if defined(CONFIG_BOARD_TYPE_WAVESHARE_ESP32_S3_TOUCH_LCD_3_49_V2)
-        snprintf(buf, sizeof(buf), "\nBây giờ là %02d:%02d, %s, ngày %d/%d/%d (giờ địa phương, %s).",
+        static const char* kWeekdays[] = {"Duminică", "Luni",   "Marți", "Miercuri",
+                                          "Joi",      "Vineri", "Sâmbătă"};
+        snprintf(buf, sizeof(buf), "\nAcum este ora %02d:%02d, %s, %d/%d/%d (ora locală, %s).",
                  tm_info.tm_hour, tm_info.tm_min, kWeekdays[tm_info.tm_wday], tm_info.tm_mday,
                  tm_info.tm_mon + 1, tm_info.tm_year + 1900,
                  tm_info.tm_isdst > 0 ? "EEST/UTC+3" : "EET/UTC+2");
 #else
+        static const char* kWeekdays[] = {"Chủ nhật", "Thứ hai", "Thứ ba", "Thứ tư",
+                                          "Thứ năm",  "Thứ sáu", "Thứ bảy"};
         snprintf(buf, sizeof(buf), "\nBây giờ là %02d:%02d, %s, ngày %d/%d/%d (giờ Việt Nam).",
                  tm_info.tm_hour, tm_info.tm_min, kWeekdays[tm_info.tm_wday], tm_info.tm_mday,
                  tm_info.tm_mon + 1, tm_info.tm_year + 1900);
@@ -745,8 +774,12 @@ void GeminiLiveProtocol::FinishTurn(bool interrupted) {
 
 void GeminiLiveProtocol::FlushAssistantText(bool force) {
     // Subtitles follow the voice: the transcription streams in step with the audio, so show the
-    // tail of the current sentence (about three lines on the round screen) as words arrive.
+    // tail of the current sentence as words arrive (6 lines on 172x640 portrait, ~3 on round).
+#if defined(CONFIG_BOARD_TYPE_WAVESHARE_ESP32_S3_TOUCH_LCD_3_49_V2)
+    static constexpr size_t kMaxSubtitle = 144;
+#else
     static constexpr size_t kMaxSubtitle = 64;
+#endif
     size_t cut = 0;
     while (EndsSentence(assistant_text_, cut) || (force && !assistant_text_.empty())) {
         if (!EndsSentence(assistant_text_, cut))
@@ -774,8 +807,11 @@ void GeminiLiveProtocol::ShowSubtitle(const std::string& text, size_t max_bytes)
         return;
     shown = shown.substr(start);
     if (shown.size() > max_bytes) {
-        size_t at = shown.find(' ', shown.size() - max_bytes);  // start at a word boundary
-        shown = "…" + shown.substr(at == std::string::npos ? shown.size() - max_bytes : at + 1);
+        size_t start_from = shown.size() - max_bytes;
+        while (start_from < shown.size() && (static_cast<unsigned char>(shown[start_from]) & 0xC0) == 0x80)
+            ++start_from;  // never slice mid-UTF-8 codepoint
+        size_t at = shown.find(' ', start_from);  // start at a word boundary
+        shown = "…" + shown.substr(at == std::string::npos ? start_from : at + 1);
     }
     if (shown == last_subtitle_)
         return;
@@ -786,19 +822,24 @@ void GeminiLiveProtocol::ShowSubtitle(const std::string& text, size_t max_bytes)
 const char* GeminiLiveProtocol::GuessEmotion(const std::string& sentence) const {
     std::string s = Lower(sentence);
     auto has = [&s](const char* w) { return s.find(w) != std::string::npos; };
-    if (has("haha") || has("hihi") || has("hì hì") || has("buồn cười"))
+    if (has("haha") || has("hihi") || has("hì hì") || has("buồn cười") || has("amuzant") ||
+        has("glumă"))
         return "laughing";
-    if (has("xin lỗi") || has("tiếc") || has("buồn"))
+    if (has("xin lỗi") || has("tiếc") || has("buồn") || has("scuze") || has("îmi pare rău") ||
+        has("păcat") || has("trist"))
         return "sad";
-    if (has("yêu") || has("thương") || has("ôm"))
+    if (has("yêu") || has("thương") || has("ôm") || has("iubesc") || has("îmbrățiș") ||
+        has("drag"))
         return "loving";
-    if (has("wow") || has("ồ") || has("ôi") || has("thật sao") || has("trời ơi"))
+    if (has("wow") || has("uau") || has("incredibil") || has("ồ") || has("ôi") ||
+        has("thật sao") || has("trời ơi"))
         return "surprised";
-    if (has("ngủ ngon") || has("buồn ngủ"))
+    if (has("ngủ ngon") || has("buồn ngủ") || has("noapte bună") || has("somn"))
         return "sleepy";
-    if (has("ngon"))
+    if (has("ngon") || has("delicios") || has("gustos") || has("poftă bună"))
         return "delicious";
-    if (has("hừm") || has("để xem") || has("để mình nghĩ"))
+    if (has("hừm") || has("để xem") || has("để mình nghĩ") || has("să mă gândesc") ||
+        has("verific"))
         return "thinking";
     if (!s.empty() && s.back() == '?')
         return "winking";
@@ -842,9 +883,16 @@ void GeminiLiveProtocol::HandleToolCall(const cJSON* tool_call) {
         cJSON_AddStringToObject(req, "method", "tools/call");
         cJSON* params = cJSON_AddObjectToObject(req, "params");
         cJSON_AddStringToObject(params, "name", it->second.c_str());
-        cJSON_AddItemToObject(
-            params, "arguments",
-            cJSON_IsObject(args) ? cJSON_Duplicate(args, true) : cJSON_CreateObject());
+        cJSON* dup_args = cJSON_IsObject(args) ? cJSON_Duplicate(args, true) : cJSON_CreateObject();
+        // Strip null optional fields so McpServer::DoToolCall uses declared defaults instead of -32602.
+        for (cJSON* ch = dup_args ? dup_args->child : nullptr; ch != nullptr;) {
+            cJSON* next = ch->next;
+            if (cJSON_IsNull(ch) && ch->string != nullptr) {
+                cJSON_DeleteItemFromObjectCaseSensitive(dup_args, ch->string);
+            }
+            ch = next;
+        }
+        cJSON_AddItemToObject(params, "arguments", dup_args);
         char* s = cJSON_PrintUnformatted(req);
         std::string req_str(s);
         cJSON_free(s);

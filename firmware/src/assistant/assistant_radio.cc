@@ -6,6 +6,7 @@
 #include "assistant_sd.h"
 #include "protocols/ticket_ssl.h"
 
+#include <esp_aac_dec.h>
 #include <esp_audio_dec_default.h>
 #include <esp_audio_simple_dec.h>
 #include <esp_audio_simple_dec_default.h>
@@ -14,6 +15,7 @@
 #include <freertos/task.h>
 
 #include <algorithm>
+#include <cctype>
 #include <cstring>
 #include <deque>
 #include <set>
@@ -40,6 +42,13 @@ public:
         }
         esp_audio_simple_dec_cfg_t cfg = {};
         cfg.dec_type = type;
+        esp_aac_dec_cfg_t aac_cfg = ESP_AAC_DEC_CONFIG_DEFAULT();
+        if (type == ESP_AUDIO_SIMPLE_DEC_TYPE_AAC) {
+            // Enable HE-AAC / AAC+ (SBR/PS): required by Itsy Bitsy, Kiss, Magic, Rock, Europa, Guerrilla.
+            aac_cfg.aac_plus_enable = true;
+            cfg.dec_cfg = &aac_cfg;
+            cfg.cfg_size = sizeof(aac_cfg);
+        }
         if (esp_audio_simple_dec_open(&cfg, &handle_) != ESP_AUDIO_ERR_OK)
             handle_ = nullptr;
         out_.resize(4608 * 2);
@@ -52,10 +61,16 @@ public:
 
     // Feed encoded bytes; emits mono PCM through sink. Returns false when the sink asks to stop.
     bool Feed(const uint8_t* data, size_t len, const PcmSink& sink) {
-        esp_audio_simple_dec_raw_t raw = {};
-        raw.buffer = const_cast<uint8_t*>(data);
-        raw.len = len;
-        while (raw.len > 0) {
+        constexpr size_t kMaxCarry = 16384;
+        if (carry_.size() + len > kMaxCarry)
+            carry_.clear();
+        carry_.insert(carry_.end(), data, data + len);
+
+        size_t offset = 0;
+        while (offset < carry_.size()) {
+            esp_audio_simple_dec_raw_t raw = {};
+            raw.buffer = carry_.data() + offset;
+            raw.len = carry_.size() - offset;
             esp_audio_simple_dec_out_t frame = {};
             frame.buffer = out_.data();
             frame.len = out_.size();
@@ -66,6 +81,7 @@ public:
             }
             if (ret != ESP_AUDIO_ERR_OK) {
                 ESP_LOGW(TAG, "decode error %d, skipping %u bytes", ret, (unsigned)raw.len);
+                carry_.clear();
                 return true;  // corrupt chunk: drop it, keep the stream going
             }
             if (frame.decoded_size > 0) {
@@ -74,11 +90,14 @@ public:
                 if (!Emit(frame.decoded_size, info, sink))
                     return false;
             }
-            raw.buffer += raw.consumed;
-            raw.len -= raw.consumed;
+            offset += raw.consumed;
             if (raw.consumed == 0 && frame.decoded_size == 0)
-                break;  // needs more input
+                break;  // keep trailing partial frame in carry_ until the next TCP read
         }
+        if (offset >= carry_.size())
+            carry_.clear();
+        else if (offset > 0)
+            carry_.erase(carry_.begin(), carry_.begin() + offset);
         return true;
     }
 
@@ -98,15 +117,22 @@ private:
 
     esp_audio_simple_dec_handle_t handle_ = nullptr;
     std::vector<uint8_t> out_;
+    std::vector<uint8_t> carry_;
 };
 
 esp_audio_simple_dec_type_t TypeFor(const std::string& url, const std::string& content_type) {
+    auto lower = [](std::string s) {
+        for (char& c : s)
+            c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        return s;
+    };
+    std::string u = lower(url), ct = lower(content_type);
     auto has = [](const std::string& s, const char* sub) {
         return s.find(sub) != std::string::npos;
     };
-    if (has(url, ".ts") || has(content_type, "mp2t"))
+    if (has(u, ".ts") || has(ct, "mp2t"))
         return ESP_AUDIO_SIMPLE_DEC_TYPE_TS;
-    if (has(url, ".aac") || has(content_type, "aac") || has(url, "vovmedia"))
+    if (has(u, ".aac") || has(ct, "aac") || has(u, "vovmedia"))
         return ESP_AUDIO_SIMPLE_DEC_TYPE_AAC;
     return ESP_AUDIO_SIMPLE_DEC_TYPE_MP3;
 }

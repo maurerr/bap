@@ -461,10 +461,17 @@ std::string DeviceInfo() {
     bool charging = false, discharging = false;
     Board::GetInstance().GetBatteryLevel(battery, charging, discharging);
     char buf[300];
+#if defined(CONFIG_BOARD_TYPE_WAVESHARE_ESP32_S3_TOUCH_LCD_3_49_V2)
+    snprintf(buf, sizeof(buf), "bap-%02x%02x.local\n%s\nWi-Fi: %s\nBaterie %d%%%s · v%s", mac[4],
+             mac[5], wifi.GetIpAddress().c_str(),
+             wifi.IsConnected() ? wifi.GetSsid().c_str() : "neconectat", battery,
+             charging ? " (încărcare)" : "", esp_app_get_description()->version);
+#else
     snprintf(buf, sizeof(buf), "bap-%02x%02x.local\n%s\nWi-Fi: %s\nPin %d%%%s · bản %s", mac[4],
              mac[5], wifi.GetIpAddress().c_str(),
              wifi.IsConnected() ? wifi.GetSsid().c_str() : "chưa nối", battery,
              charging ? " (đang sạc)" : "", esp_app_get_description()->version);
+#endif
     return buf;
 }
 
@@ -689,8 +696,13 @@ Level AppsLevel() {
     Level l{.title = "Ứng dụng"};
     for (auto& a : Apps()) {
         l.items.push_back({a.title, Then([title = a.title, prompt = a.prompt]() {
+#if defined(CONFIG_BOARD_TYPE_WAVESHARE_ESP32_S3_TOUCH_LCD_3_49_V2)
+                               Say("<sistem>Utilizatorul tocmai a deschis aplicația \"" + title +
+                                   "\". " + prompt + "</sistem>");
+#else
                                Say("<hệ thống>Người dùng vừa mở ứng dụng \"" + title + "\". " +
                                    prompt + "</hệ thống>");
+#endif
                            })});
     }
     return l;
@@ -851,6 +863,11 @@ void MenuBack() {
         g_last_us = esp_timer_get_time();
     }
     Render(Motion::kOut);
+}
+
+void MenuClose() {
+    NoteActivity();
+    CloseAll();
 }
 
 void MenuRotate(bool forward) {

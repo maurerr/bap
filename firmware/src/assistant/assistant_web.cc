@@ -28,6 +28,7 @@
 #include "assistant_menu.h"
 #include "audio/audio_codec.h"
 #include "board.h"
+#include "sdkconfig.h"
 #include "boards/common/backlight.h"
 #include "boards/common/wifi_board.h"
 #include "display/display.h"
@@ -140,6 +141,8 @@ esp_err_t HandleGetConfig(httpd_req_t* req) {
     cJSON_AddNumberToObject(r, "lon", c.lon);
     cJSON_AddNumberToObject(r, "idle_s", c.idle_s);
     cJSON_AddBoolToObject(r, "search", c.search);
+    cJSON_AddStringToObject(r, "search_provider", c.search_provider.c_str());
+    cJSON_AddStringToObject(r, "search_api_key_masked", MaskKey(c.search_api_key).c_str());
     cJSON_AddBoolToObject(r, "greet", c.greet);
     cJSON_AddBoolToObject(r, "night_dim", c.night_dim);
     cJSON_AddBoolToObject(r, "presence", c.presence);
@@ -190,6 +193,18 @@ esp_err_t HandlePostConfig(httpd_req_t* req) {
         c.api_key_paid.clear();  // "-" = remove the paid key
     else if (!new_paid.empty())
         c.api_key_paid = new_paid;
+    std::string new_search_prov;
+    str("search_provider", new_search_prov, 16);
+    if (new_search_prov == "auto" || new_search_prov == "tavily" || new_search_prov == "serper" ||
+        new_search_prov == "brave" || new_search_prov == "free") {
+        c.search_provider = new_search_prov;
+    }
+    std::string new_search_key;
+    str("search_api_key", new_search_key, 128);
+    if (new_search_key == "-")
+        c.search_api_key.clear();  // "-" = remove the search API key
+    else if (!new_search_key.empty())
+        c.search_api_key = new_search_key;
     str("model", c.model, 80);
     std::string want_character;
     str("character", want_character, 20);
@@ -298,7 +313,19 @@ esp_err_t HandleStatus(httpd_req_t* req) {
     cJSON_AddItemToObject(r, "device", cJSON_Parse(board.GetDeviceStatusJson().c_str()));
     cJSON_AddItemToObject(r, "log", cJSON_Parse(LogJson().c_str()));
     cJSON_AddStringToObject(r, "alarms", AlarmsText().c_str());
+#if defined(CONFIG_BOARD_TYPE_WAVESHARE_ESP32_S3_TOUCH_LCD_3_49_V2)
+    {
+        char sha[9] = {};
+        esp_app_get_elf_sha256(sha, sizeof(sha));
+        const esp_partition_t* running = esp_ota_get_running_partition();
+        char ver[80];
+        snprintf(ver, sizeof(ver), "%s (%s · %s)", esp_app_get_description()->version,
+                 running != nullptr ? running->label : "?", sha);
+        cJSON_AddStringToObject(r, "version", ver);
+    }
+#else
     cJSON_AddStringToObject(r, "version", esp_app_get_description()->version);
+#endif
     return SendJson(req, r);
 }
 
@@ -409,13 +436,21 @@ esp_err_t HandleOta(httpd_req_t* req) {
         return Reject(req, "missing header");
     const esp_partition_t* part = esp_ota_get_next_update_partition(nullptr);
     if (part == nullptr || req->content_len < 100000 || req->content_len > part->size) {
+#if defined(CONFIG_BOARD_TYPE_WAVESHARE_ESP32_S3_TOUCH_LCD_3_49_V2)
+        return Reject(req, "Invalid firmware file");
+#else
         return Reject(req, "File không hợp lệ");
+#endif
     }
     esp_ota_handle_t handle = 0;
     // Erase exactly the image size up front (in yielding chunks) instead of sector-by-sector
     // between network reads: roughly halves the upload time.
     if (esp_ota_begin(part, req->content_len, &handle) != ESP_OK)
+#if defined(CONFIG_BOARD_TYPE_WAVESHARE_ESP32_S3_TOUCH_LCD_3_49_V2)
+        return Reject(req, "Failed to start OTA update");
+#else
         return Reject(req, "Không bắt đầu được");
+#endif
     ESP_LOGI(TAG, "OTA upload: %u bytes", (unsigned)req->content_len);
     Board::GetInstance().SetPowerSaveLevel(
         PowerSaveLevel::PERFORMANCE);  // modem sleep drops big uploads
@@ -442,7 +477,11 @@ esp_err_t HandleOta(httpd_req_t* req) {
                 auto cfg = LoadConfig();
                 ApplyVision(cfg.greet || cfg.presence);
             }
+#if defined(CONFIG_BOARD_TYPE_WAVESHARE_ESP32_S3_TOUCH_LCD_3_49_V2)
+            return Reject(req, "Upload interrupted");
+#else
             return Reject(req, "Tải lên bị gián đoạn");
+#endif
         }
         remaining -= n;
         vTaskDelay(1);  // let the idle task feed the watchdog during the long upload
@@ -453,7 +492,11 @@ esp_err_t HandleOta(httpd_req_t* req) {
         auto cfg = LoadConfig();
         ApplyVision(cfg.greet || cfg.presence);
         Board::GetInstance().SetPowerSaveLevel(PowerSaveLevel::LOW_POWER);
+#if defined(CONFIG_BOARD_TYPE_WAVESHARE_ESP32_S3_TOUCH_LCD_3_49_V2)
+        return Reject(req, "Invalid firmware image or signature");
+#else
         return Reject(req, "Firmware không hợp lệ hoặc không có chữ ký đúng");
+#endif
     }
     httpd_resp_sendstr(req, "{\"ok\":true}");
     auto& app = Application::GetInstance();
@@ -583,8 +626,13 @@ esp_err_t HandleApp(httpd_req_t* req) {
     for (auto& app : Apps()) {
         if (app.id != want)
             continue;
+#if defined(CONFIG_BOARD_TYPE_WAVESHARE_ESP32_S3_TOUCH_LCD_3_49_V2)
+        Say("<sistem>Utilizatorul tocmai a deschis aplicația \"" + app.title + "\". " + app.prompt +
+            "</sistem>");
+#else
         Say("<hệ thống>Người dùng vừa mở ứng dụng \"" + app.title + "\". " + app.prompt +
             "</hệ thống>");
+#endif
         return httpd_resp_sendstr(req, "{\"ok\":true}");
     }
     return Reject(req, "unknown app");
@@ -621,7 +669,11 @@ esp_err_t HandlePostWifi(httpd_req_t* req) {
         std::string pass = cJSON_IsString(password) ? password->valuestring : "";
         if (pass.size() > 64 || (!pass.empty() && pass.size() < 8)) {
             cJSON_Delete(in);
+#if defined(CONFIG_BOARD_TYPE_WAVESHARE_ESP32_S3_TOUCH_LCD_3_49_V2)
+            return Reject(req, "Wi-Fi password must be 8 to 64 characters");
+#else
             return Reject(req, "Mật khẩu Wi-Fi phải từ 8 đến 64 ký tự");
+#endif
         }
         ssids.AddSsid(ssid->valuestring, pass);
         result = httpd_resp_sendstr(req, "{\"ok\":true}");
@@ -629,7 +681,11 @@ esp_err_t HandlePostWifi(httpd_req_t* req) {
                index->valueint < (int)ssids.GetSsidList().size()) {
         if (ssids.GetSsidList().size() <= 1) {
             cJSON_Delete(in);
+#if defined(CONFIG_BOARD_TYPE_WAVESHARE_ESP32_S3_TOUCH_LCD_3_49_V2)
+            return Reject(req, "At least one Wi-Fi network must remain saved");
+#else
             return Reject(req, "Phải giữ lại ít nhất một mạng Wi-Fi");
+#endif
         }
         ssids.RemoveSsid(index->valueint);
         result = httpd_resp_sendstr(req, "{\"ok\":true}");
@@ -638,7 +694,11 @@ esp_err_t HandlePostWifi(httpd_req_t* req) {
         ssids.SetDefaultSsid(index->valueint);
         result = httpd_resp_sendstr(req, "{\"ok\":true}");
     } else {
+#if defined(CONFIG_BOARD_TYPE_WAVESHARE_ESP32_S3_TOUCH_LCD_3_49_V2)
+        result = Reject(req, "Invalid request");
+#else
         result = Reject(req, "Yêu cầu không hợp lệ");
+#endif
     }
     cJSON_Delete(in);
     return result;
