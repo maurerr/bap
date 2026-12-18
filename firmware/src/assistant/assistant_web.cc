@@ -86,7 +86,7 @@ std::string MaskKey(const std::string& key) {
 
 esp_err_t HandleIndex(httpd_req_t* req) {
     httpd_resp_set_type(req, "text/html; charset=utf-8");
-    httpd_resp_set_hdr(req, "Cache-Control", "no-cache");
+    httpd_resp_set_hdr(req, "Cache-Control", "no-store, no-cache, must-revalidate");
     return httpd_resp_send(req, kWebPage, sizeof(kWebPage) - 1);
 }
 
@@ -195,7 +195,7 @@ esp_err_t HandlePostConfig(httpd_req_t* req) {
         c.api_key_paid = new_paid;
     std::string new_search_prov;
     str("search_provider", new_search_prov, 16);
-    if (new_search_prov == "auto" || new_search_prov == "tavily" || new_search_prov == "serper" ||
+    if (new_search_prov == "exa" || new_search_prov == "auto" || new_search_prov == "tavily" ||
         new_search_prov == "brave" || new_search_prov == "free") {
         c.search_provider = new_search_prov;
     }

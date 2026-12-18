@@ -40,8 +40,8 @@ struct Config {
     bool wake_word;        // listen for "Hi Lili" while resting (off: tap or wheel to talk)
     bool rest;             // dim the screen after a few quiet minutes with nobody around
     std::string language;  // id from assistant.json "languages" (vi, en, ko, zh)
-    // Free-tier on-device web search (Tavily / Serper / Brave / keyless fallback), no paid Gemini key needed.
-    std::string search_provider;  // "auto", "tavily", "serper", "brave", "free"
+    // Free-tier on-device web search (Exa.ai / Tavily / Brave / keyless fallback), no paid Gemini key needed.
+    std::string search_provider;  // "exa" (default), "auto", "tavily", "brave", "free"
     std::string search_api_key;
 };
 

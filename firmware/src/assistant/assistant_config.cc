@@ -78,7 +78,9 @@ Config LoadConfig() {
 #define CONFIG_BAP_DEFAULT_LANGUAGE "vi"
 #endif
     c.language = s.GetString("language", CONFIG_BAP_DEFAULT_LANGUAGE);
-    c.search_provider = s.GetString("search_prov", "auto");
+    c.search_provider = s.GetString("search_prov", "exa");
+    if (c.search_provider == "serper")
+        c.search_provider = "exa";
     c.search_api_key = s.GetString("search_key", "");
     return c;
 }

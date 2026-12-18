@@ -1,5 +1,5 @@
 #pragma once
-// Pure C++17 parsers & provider resolution for on-device web search (Tavily, Serper.dev, Brave
+// Pure C++17 parsers & provider resolution for on-device web search (Exa.ai, Tavily, Brave
 // Search, plus keyless Wikipedia and Google News RSS fallback). Zero ESP-IDF dependencies so every
 // parser is unit-tested on the host.
 #include <cctype>
@@ -12,21 +12,21 @@
 
 namespace assistant::web_search {
 
-// Resolve effective search backend: "tavily", "serper", "brave", or "free" (keyless fallback).
+// Resolve effective search backend: "exa" (default), "tavily", "brave", or "free" (keyless fallback).
 inline std::string ResolveProvider(const std::string& configured, const std::string& api_key) {
     std::string p = configured;
     for (char& c : p)
         c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
     if (p == "free" || api_key.empty())
         return "free";
-    if (p == "tavily" || p == "serper" || p == "brave")
+    if (p == "exa" || p == "tavily" || p == "brave")
         return p;
-    // Auto-detect from well-known API key prefixes.
+    // Auto-detect from well-known API key prefixes, defaulting to Exa.ai.
     if (api_key.rfind("tvly-", 0) == 0)
         return "tavily";
     if (api_key.rfind("BSA", 0) == 0)
         return "brave";
-    return "serper";
+    return "exa";
 }
 
 // Escape a UTF-8 string for embedding inside a JSON string literal (without outer quotes).
@@ -268,36 +268,54 @@ inline std::string ParseTavilyJson(const std::string& json) {
     return out;
 }
 
-// Parse Serper.dev POST /search or /news response.
-inline std::string ParseSerperJson(const std::string& json) {
+// Extract direct string elements from a JSON array string starting at `[`.
+inline std::vector<std::string> SplitJsonStringArray(const std::string& arr, int max_items) {
+    std::vector<std::string> out;
+    size_t pos = 0;
+    while (pos < arr.size() && std::isspace(static_cast<unsigned char>(arr[pos])))
+        ++pos;
+    if (pos >= arr.size() || arr[pos] != '[')
+        return out;
+    ++pos;
+    while (pos < arr.size() && static_cast<int>(out.size()) < max_items) {
+        while (pos < arr.size() &&
+               (std::isspace(static_cast<unsigned char>(arr[pos])) || arr[pos] == ','))
+            ++pos;
+        if (pos >= arr.size() || arr[pos] == ']')
+            break;
+        size_t item_end = SkipJsonValue(arr, pos);
+        if (arr[pos] == '"') {
+            std::string s = ro::CleanText(ParseJsonStringAt(arr, pos));
+            if (!s.empty())
+                out.push_back(std::move(s));
+        }
+        pos = item_end;
+    }
+    return out;
+}
+
+// Parse Exa.ai POST /search response:
+//   {"results":[{"title":"...","url":"...","highlights":["..."],"text":"...","summary":"..."}]}
+inline std::string ParseExaJson(const std::string& json) {
     std::string out;
-    std::string ab = FindObjectFieldRaw(json, 0, "answerBox");
-    if (!ab.empty() && ab[0] == '{') {
-        std::string a = FindObjectString(ab, 0, "answer");
-        if (a.empty())
-            a = FindObjectString(ab, 0, "snippet");
-        if (!a.empty()) {
-            ro::TruncateUtf8(a, 350);
-            out += "Răspuns direct: " + a + "\n";
-        }
-    }
-    std::string kg = FindObjectFieldRaw(json, 0, "knowledgeGraph");
-    if (!kg.empty() && kg[0] == '{') {
-        std::string kt = FindObjectString(kg, 0, "title");
-        std::string kd = FindObjectString(kg, 0, "description");
-        if (!kd.empty()) {
-            ro::TruncateUtf8(kd, 260);
-            out += (kt.empty() ? "" : kt + ": ") + kd + "\n";
-        }
-    }
-    std::string list = FindObjectFieldRaw(json, 0, "organic");
-    if (list.empty())
-        list = FindObjectFieldRaw(json, 0, "news");
+    std::string results = FindObjectFieldRaw(json, 0, "results");
     int n = 0;
-    for (const auto& item : SplitJsonObjectArray(list, 4)) {
+    for (const auto& item : SplitJsonObjectArray(results, 4)) {
         std::string title = FindObjectString(item, 0, "title");
-        std::string snippet = FindObjectString(item, 0, "snippet");
-        ro::TruncateUtf8(snippet, 220);
+        std::string snippet;
+        std::string hl_raw = FindObjectFieldRaw(item, 0, "highlights");
+        if (!hl_raw.empty() && hl_raw[0] == '[') {
+            for (const auto& h : SplitJsonStringArray(hl_raw, 2)) {
+                if (!snippet.empty())
+                    snippet += " ";
+                snippet += h;
+            }
+        }
+        if (snippet.empty())
+            snippet = FindObjectString(item, 0, "summary");
+        if (snippet.empty())
+            snippet = FindObjectString(item, 0, "text");
+        ro::TruncateUtf8(snippet, 260);
         if (title.empty() && snippet.empty())
             continue;
         out += std::to_string(++n) + ". " + title;

@@ -997,7 +997,19 @@ void RegisterTools() {
             std::string prov = web_search::ResolveProvider(cfg.search_provider, cfg.search_api_key);
             std::string q_esc = web_search::EscapeJson(query);
 
-            if (prov == "tavily") {
+            if (prov == "exa") {
+                std::string payload = std::string("{\"query\":\"") + q_esc +
+                                      "\",\"type\":\"auto\",\"numResults\":4" +
+                                      (is_news ? ",\"category\":\"news\"" : "") +
+                                      ",\"contents\":{\"highlights\":{\"maxCharacters\":300}}}";
+                auto body = HttpPostJson("https://api.exa.ai/search", payload, "x-api-key",
+                                         cfg.search_api_key);
+                if (body) {
+                    std::string out = web_search::ParseExaJson(*body);
+                    if (!out.empty())
+                        return "Rezultate căutare web (Exa):\n" + out;
+                }
+            } else if (prov == "tavily") {
                 std::string payload = std::string("{\"query\":\"") + q_esc + "\",\"topic\":\"" +
                                       (is_news ? "news" : "general") +
                                       "\",\"search_depth\":\"basic\",\"include_answer\":true,"
@@ -1008,17 +1020,6 @@ void RegisterTools() {
                     std::string out = web_search::ParseTavilyJson(*body);
                     if (!out.empty())
                         return "Rezultate căutare web (Tavily):\n" + out;
-                }
-            } else if (prov == "serper") {
-                std::string payload = std::string("{\"q\":\"") + q_esc +
-                                      "\",\"gl\":\"ro\",\"hl\":\"ro\",\"num\":4}";
-                std::string endpoint =
-                    is_news ? "https://google.serper.dev/news" : "https://google.serper.dev/search";
-                auto body = HttpPostJson(endpoint, payload, "X-API-KEY", cfg.search_api_key);
-                if (body) {
-                    std::string out = web_search::ParseSerperJson(*body);
-                    if (!out.empty())
-                        return "Rezultate căutare web (Google/Serper):\n" + out;
                 }
             } else if (prov == "brave") {
                 std::string url = "https://api.search.brave.com/res/v1/web/search?q=" +
@@ -1063,7 +1064,7 @@ void RegisterTools() {
             }
             if (out.empty())
                 return std::string("Nu am găsit rezultate pentru \"" + query +
-                                   "\". Poți adăuga o cheie gratuită Tavily, Serper sau Brave în "
+                                   "\". Poți adăuga o cheie Exa.ai, Tavily sau Brave în "
                                    "Setări -> Web Search pentru căutare web completă.");
             return out;
         });

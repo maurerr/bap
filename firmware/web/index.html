@@ -179,9 +179,9 @@ pre{margin:0;font:13px/1.5 ui-monospace,Menlo,monospace;white-space:pre-wrap;col
   <small>Works with your free Gemini API key via the on-device <code>web.search</code> tool (no Google billing needed). If no Search API key is set, falls back to keyless Wikipedia + Google News RSS.</small>
   <label>Search provider
     <select id="search_provider">
+      <option value="exa">Exa.ai (default — dashboard.exa.ai)</option>
       <option value="auto">Auto-detect (by API key, or keyless fallback)</option>
       <option value="tavily">Tavily (1,000 free/month — app.tavily.com)</option>
-      <option value="serper">Serper.dev Google (2,500 free — serper.dev)</option>
       <option value="brave">Brave Search API (api.search.brave.com)</option>
       <option value="free">Keyless only (Wikipedia + Google News RSS)</option>
     </select>
@@ -308,7 +308,7 @@ $('volume').oninput=()=>$('volV').textContent=$('volume').value;$('volume').onch
 $('brightness').oninput=()=>$('briV').textContent=$('brightness').value;$('brightness').onchange=()=>live('brightness');
 $('fw').onchange=()=>{$('ota').disabled=!$('fw').files.length};
 $('ota').onclick=async()=>{const f=$('fw').files[0];if(!f)return;$('ota').disabled=true;msg('Uploading firmware, do not power off…');
-  try{const r=await fetch('/api/ota',{method:'POST',headers:{'X-Bap':'1','Content-Type':'application/octet-stream'},body:f});if(!r.ok)throw new Error(await r.text());msg('Update complete. Device is rebooting…','ok')}catch(e){msg('Update failed: '+e.message,'bad');$('ota').disabled=false}};
+  try{const r=await fetch('/api/ota',{method:'POST',headers:{'X-Bap':'1','Content-Type':'application/octet-stream'},body:f});if(!r.ok)throw new Error(await r.text());msg('Update complete. Device is rebooting — reloading page…','ok');const wait=()=>fetch('/api/status',{cache:'no-store'}).then(x=>{if(x.ok)location.reload();else setTimeout(wait,1500)}).catch(()=>setTimeout(wait,1500));setTimeout(wait,5000)}catch(e){msg('Update failed: '+e.message,'bad');$('ota').disabled=false}};
 async function loadWifi(){try{const w=await (await fetch('/api/wifi')).json();$('wifiNow').textContent=w.current?'Connected: '+w.current+' · '+w.ip:'Not connected';
   const ul=$('wifiList');ul.textContent='';w.saved.forEach((n,i)=>{const li=el('li');li.append(el('span',n+(n===w.current?' (active)':'')));
     if(i>0){const up=el('button','Prioritize');up.type='button';up.onclick=()=>post('/api/wifi',{action:'prefer',index:i}).then(loadWifi).catch(e=>msg(e.message,'bad'));li.append(up)}

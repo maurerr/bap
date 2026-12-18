@@ -1,4 +1,4 @@
-// Host test for on-device web search parsers (Tavily, Serper, Brave, Wikipedia, provider auto-detect):
+// Host test for on-device web search parsers (Exa.ai, Tavily, Brave, Wikipedia, provider auto-detect):
 //   g++ -std=c++17 -Wall -Wextra -Werror -I firmware/src/assistant firmware/tests/test_web_search.cc
 #include <cstdio>
 #include <string>
@@ -17,14 +17,15 @@ static int failures = 0;
     } while (0)
 
 int main() {
-    {  // Provider resolution & auto-detection.
+    {  // Provider resolution & auto-detection (Exa.ai default).
+        CHECK(ResolveProvider("exa", "") == "free");
         CHECK(ResolveProvider("auto", "") == "free");
         CHECK(ResolveProvider("free", "tvly-abc") == "free");
+        CHECK(ResolveProvider("exa", "12345678-aaaa-bbbb-cccc-1234567890ab") == "exa");
+        CHECK(ResolveProvider("auto", "12345678-aaaa-bbbb-cccc-1234567890ab") == "exa");
         CHECK(ResolveProvider("auto", "tvly-dev-123456") == "tavily");
         CHECK(ResolveProvider("auto", "BSAb1234567890") == "brave");
-        CHECK(ResolveProvider("auto", "9f3c2a1b4e5d6f7a8b9c") == "serper");
         CHECK(ResolveProvider("tavily", "custom-key") == "tavily");
-        CHECK(ResolveProvider("serper", "tvly-override") == "serper");
         CHECK(ResolveProvider("brave", "any-key") == "brave");
     }
 
@@ -32,6 +33,17 @@ int main() {
         CHECK(EscapeJson("A \"test\"\nline\\") == "A \\\"test\\\"\\nline\\\\");
         const std::string escaped = R"({"t":"Bra\u0219ov \u0219i Constan\u021ba"})";
         CHECK(FindObjectString(escaped, 0, "t") == "Brașov și Constanța");
+    }
+
+    {  // Exa.ai response (highlights array + text fallback).
+        const std::string json =
+            R"({"requestId":"abc","results":[)"
+            R"({"title":"Bra\u0219ov - Wikipedia","url":"https://ro.wikipedia.org/wiki/Bra%C8%99ov",)"
+            R"("highlights":["Bra\u0219ov este un municipiu din Transilvania.","Are aproximativ 237.000 de locuitori."]},)"
+            R"({"title":"Ghid Turistic","text":"Piața Sfatului &amp; Biserica Neagră."}]})";
+        std::string out = ParseExaJson(json);
+        CHECK(out.find("1. Brașov - Wikipedia - Brașov este un municipiu din Transilvania. Are aproximativ 237.000 de locuitori.") != std::string::npos);
+        CHECK(out.find("2. Ghid Turistic - Piața Sfatului & Biserica Neagră.") != std::string::npos);
     }
 
     {  // Tavily response.
@@ -43,17 +55,6 @@ int main() {
         CHECK(out.find("Răspuns: Brașov este un oraș din Transilvania.") != std::string::npos);
         CHECK(out.find("1. Brașov - Wikipedia - Municipiul Brașov are circa 237.000 locuitori.") != std::string::npos);
         CHECK(out.find("2. Turism Brașov - Piața Sfatului și Biserica Neagră.") != std::string::npos);
-    }
-
-    {  // Serper.dev response (answerBox + knowledgeGraph + organic).
-        const std::string json =
-            R"({"answerBox":{"answer":"44.4268° N, 26.1025° E"},)"
-            R"("knowledgeGraph":{"title":"București","description":"Capitala României."},)"
-            R"("organic":[{"title":"Primăria București","snippet":"Site oficial PMB."}]})";
-        std::string out = ParseSerperJson(json);
-        CHECK(out.find("Răspuns direct: 44.4268° N, 26.1025° E") != std::string::npos);
-        CHECK(out.find("București: Capitala României.") != std::string::npos);
-        CHECK(out.find("1. Primăria București - Site oficial PMB.") != std::string::npos);
     }
 
     {  // Brave Search response.
